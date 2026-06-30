@@ -1,0 +1,3114 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Traffic Light Digital Twin - Fuzzy Mamdani MQTT</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              cyberBg: '#0f172a', /* Sophisticated Slate-900 */
+              cyberCard: '#1e293b', /* Sophisticated Slate-800 */
+              cyberCardMuted: '#334155', /* Slate-700 */
+              cyberBorder: 'rgba(100, 116, 139, 0.25)', /* Subtle Slate border */
+              neonBlue: '#6366f1', /* Indigo primary */
+              neonAmber: '#f59e0b', /* Yellow/Amber custom glow */
+              neonEmerald: '#10b981', /* Beautiful Emerald Green */
+              neonRed: '#ef4444' /* Vibrant Red */
+            },
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+              mono: ['JetBrains Mono', 'monospace']
+            }
+          }
+        }
+      }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- External CDNs: MQTT.js and Chart.js -->
+    <script src="https://unpkg.com/mqtt@4.3.7/dist/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons CLI -->
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+    
+    <style>
+      /* Glowing animations and customized scrollbars */
+      .glow-red {
+        box-shadow: 0 0 15px rgba(239, 68, 68, 0.9), inset 0 0 6px rgba(239, 68, 68, 0.4);
+      }
+      .glow-yellow {
+        box-shadow: 0 0 15px rgba(245, 158, 11, 0.9), inset 0 0 6px rgba(245, 158, 11, 0.4);
+      }
+      .glow-green {
+        box-shadow: 0 0 15px rgba(16, 185, 129, 0.9), inset 0 0 6px rgba(16, 185, 129, 0.4);
+      }
+      .road-pattern {
+        background: radial-gradient(#1e293b 2px, transparent 2px);
+        background-size: 16px 16px;
+      }
+      /* Custom styled scrollbars */
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #0f172a;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #334155;
+        border-radius: 3px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #475569;
+      }
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-4px); }
+        75% { transform: translateX(4px); }
+      }
+      .animate-shake {
+        animation: shake 0.2s ease-in-out 2;
+      }
+      
+      /* Special styling for ESP32 Simulator card as per custom focus selector */
+      main:nth-of-type(1) > section:nth-of-type(2) > div:nth-of-type(1) {
+        border-color: rgba(6, 182, 212, 0.45) !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(6, 182, 212, 0.15) !important;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      }
+      main:nth-of-type(1) > section:nth-of-type(2) > div:nth-of-type(1):hover {
+        border-color: rgba(6, 182, 212, 0.7) !important;
+        box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(6, 182, 212, 0.25) !important;
+      }
+    </style>
+  </head>
+  <body class="bg-[#0f172a] text-slate-200 flex flex-col min-h-screen font-sans antialiased">
+    <!-- Beautiful Floating Custom Toast Notifications Container -->
+    <div id="toastContainer" class="fixed top-20 right-5 z-50 flex flex-col gap-3 pointer-events-none max-w-sm w-full font-mono"></div>
+
+    <!-- Top Navigation / Application Header -->
+    <header class="border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-md sticky top-0 z-50 px-4 py-3 md:px-8">
+      <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div class="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-500/20 hidden md:flex shrink-0">
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="flex h-2 w-2 rounded-full bg-indigo-400 animate-pulse"></span>
+              <span class="text-[10px] font-bold text-indigo-400 uppercase tracking-widest font-mono">Sistem MQTT Fuzzy Mamdani</span>
+            </div>
+            <h1 class="text-lg md:text-xl font-bold tracking-tight text-white leading-tight">
+              Digital Twin Lampu Lalu Lintas Pintar
+            </h1>
+            <p class="text-xs text-slate-400">Pemantauan Real-Time Pengendali Mamdani Dua Arah ESP32</p>
+          </div>
+        </div>
+        
+        <!-- Integrasi dan Pusat Koneksi MQTT -->
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Button to show fuzzy explanation page -->
+          <button id="toggleFuzzyPageBtn" onclick="toggleFuzzyPage()" class="bg-indigo-600/20 hover:bg-indigo-500/35 text-indigo-300 hover:text-white border border-indigo-500/30 px-3.5 py-1.5 rounded-lg flex items-center gap-2 text-xs font-mono font-bold transition-all duration-300 shadow-md cursor-pointer select-none">
+            <i data-lucide="book-open" class="w-4 h-4 text-indigo-400" id="toggleFuzzyPageIcon"></i>
+            <span id="toggleFuzzyPageBtnText">Aturan Fuzzy Logic</span>
+          </button>
+
+          <div class="bg-slate-800/60 border border-slate-700/60 rounded-lg p-1.5 flex items-center gap-2 text-xs">
+            <span class="text-slate-400 font-mono pl-1.5">MQTT:</span>
+            <span id="mqttStatusBadge" class="px-2.5 py-0.5 rounded font-mono font-medium text-red-400 bg-red-950/40 border border-red-900/50 flex items-center gap-1.5">
+              <span class="h-1.5 w-1.5 rounded-full bg-red-500"></span> Terputus
+            </span>
+            <button id="mqttConfigTrigger" onclick="toggleMqttConfigModal()" class="p-1 hover:bg-slate-700/60 rounded transition-colors text-slate-300" title="Konfigurasi Broker">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+            </button>
+          </div>
+          
+          <div class="bg-slate-800/60 border border-slate-700/60 rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs font-mono">
+            <span class="text-slate-400">Sinkronisasi:</span> 
+            <span id="lastUpdatedTime" class="text-indigo-400 font-medium">Belum Ada Data</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dashboard View Wrapping Container -->
+    <div id="mainDashboardView" class="flex flex-col flex-grow">
+      <!-- Main Workspace Container -->
+      <main class="flex-grow p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- LEFT WORKSPACE AREA (Grid Span 7): Live Digital Twin Intersection Map -->
+      <section class="lg:col-span-7 flex flex-col gap-6">
+        
+        <!-- Visual Twin Container -->
+        <div id="visual-twin-card" class="bg-cyberCard border border-gray-800 rounded-xl p-5 flex flex-col shadow-2xl relative overflow-hidden">
+          <div class="flex items-center justify-between mb-4 z-10">
+            <div class="flex flex-wrap items-center gap-2">
+              <i data-lucide="map" class="w-5 h-5 text-neonBlue"></i>
+              <h2 class="font-semibold text-sm tracking-wide uppercase text-slate-200">Simulasi Persimpangan Hidup</h2>
+              <span class="px-2 py-0.5 rounded text-[9px] font-mono font-bold text-emerald-400 bg-emerald-950/40 border border-emerald-900/40 flex items-center gap-1 shrink-0">
+                <span class="h-1 w-1 rounded-full bg-emerald-400 animate-pulse"></span> Kemudi Kiri (LHT Indonesia)
+              </span>
+            </div>
+            <!-- Overlay Info -->
+            <div class="flex items-center gap-2">
+              <span class="text-xs bg-slate-800 px-2.5 py-1 rounded-md text-slate-300 border border-slate-700 font-mono flex items-center gap-1.5">
+                <span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>
+                <span>Siklus Aktif: </span><span id="currentPhaseLabel" class="text-white font-bold ml-0.5">-</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Asphalt Crossroads Layout Block -->
+          <div class="relative w-full aspect-square md:aspect-video rounded-lg max-h-[480px] bg-slate-950 overflow-hidden border border-gray-800 road-pattern flex items-center justify-center">
+            
+            <!-- Road Gray Surface Bases -->
+            <!-- North-South Road -->
+            <div class="absolute top-0 bottom-0 w-36 md:w-44 bg-slate-900 border-l-2 border-r-2 border-slate-800 flex items-center justify-between pointer-events-none">
+              <!-- Grid lane lines N-S -->
+              <div class="h-full border-l border-dashed border-slate-700 mx-auto"></div>
+            </div>
+            <!-- West-East Road -->
+            <div class="absolute left-0 right-0 h-36 md:h-44 bg-slate-900 border-t-2 border-b-2 border-slate-800 flex flex-col justify-between pointer-events-none">
+              <!-- Grid lane lines W-E -->
+              <div class="w-full border-t border-dashed border-slate-700 my-auto"></div>
+            </div>
+
+            <!-- Zebra Crosswalk Markings (West, East, North, South Entrance boundaries) -->
+            <!-- North Crosswalk -->
+            <div class="absolute top-[calc(50%-100px)] md:top-[calc(50%-115px)] left-[calc(50%-72px)] md:left-[calc(50%-88px)] w-[144px] md:w-[176px] h-4 flex gap-1 justify-around">
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 transform rotate-12"></div>
+            </div>
+            <!-- South Crosswalk -->
+            <div class="absolute bottom-[calc(50%-100px)] md:bottom-[calc(50%-115px)] left-[calc(50%-72px)] md:left-[calc(50%-88px)] w-[144px] md:w-[176px] h-4 flex gap-1 justify-around">
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+              <div class="w-2.5 h-full bg-slate-300/40 -rotate-12"></div>
+            </div>
+            <!-- West Crosswalk -->
+            <div class="absolute left-[calc(50%-100px)] md:left-[calc(50%-115px)] top-[calc(50%-72px)] md:top-[calc(50%-88px)] h-[144px] md:h-[176px] w-4 flex flex-col gap-1 justify-around">
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 -rotate-12"></div>
+            </div>
+            <!-- East Crosswalk -->
+            <div class="absolute right-[calc(50%-100px)] md:right-[calc(50%-115px)] top-[calc(50%-72px)] md:top-[calc(50%-88px)] h-[144px] md:h-[176px] w-4 flex flex-col gap-1 justify-around">
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+              <div class="h-2.5 w-full bg-slate-300/40 rotate-12"></div>
+            </div>
+
+            <!-- Directional Labels on Streets -->
+            <span class="absolute top-4 left-1/2 -translate-x-1/2 text-[10px] font-mono tracking-widest text-slate-500 uppercase">Utara (North)</span>
+            <span class="absolute bottom-4 left-1/2 -translate-x-1/2 text-[10px] font-mono tracking-widest text-slate-500 uppercase">Selatan (South)</span>
+            <span class="absolute left-4 top-1/2 -translate-y-1/2 text-[10px] font-mono tracking-widest text-slate-500 uppercase -rotate-90">Barat (West)</span>
+            <span class="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-mono tracking-widest text-slate-500 uppercase rotate-90">Timur (East)</span>
+
+            <!-- Sensor Car Count Bubble Overlays on Lanes -->
+            <!-- Utara Count Label -->
+            <div class="absolute top-[8%] left-[64%] md:left-[60%] bg-slate-900 border border-gray-700/80 px-2 py-0.5 rounded-md text-[10px] md:text-sm font-semibold flex items-center gap-1 font-mono text-neonBlue">
+              <i data-lucide="car" class="w-3 h-3 text-slate-400"></i>
+              <span id="utaraCountVisual">0</span>
+            </div>
+            <!-- Selatan Count Label -->
+            <div class="absolute bottom-[8%] left-[26%] md:left-[32%] bg-slate-900 border border-gray-700/80 px-2 py-0.5 rounded-md text-[10px] md:text-sm font-semibold flex items-center gap-1 font-mono text-neonBlue">
+              <i data-lucide="car" class="w-3 h-3 text-slate-400"></i>
+              <span id="selatanCountVisual">0</span>
+            </div>
+            <!-- Barat Count Label -->
+            <div class="absolute left-[8%] top-[24%] md:top-[28%] bg-slate-900 border border-gray-700/80 px-2 py-0.5 rounded-md text-[10px] md:text-sm font-semibold flex items-center gap-1 font-mono text-neonBlue">
+              <i data-lucide="car" class="w-3 h-3 text-slate-400"></i>
+              <span id="baratCountVisual">0</span>
+            </div>
+            <!-- Timur Count Label -->
+            <div class="absolute right-[8%] top-[64%] md:top-[60%] bg-slate-900 border border-gray-700/80 px-2 py-0.5 rounded-md text-[10px] md:text-sm font-semibold flex items-center gap-1 font-mono text-neonBlue">
+              <i data-lucide="car" class="w-3 h-3 text-slate-400"></i>
+              <span id="timurCountVisual">0</span>
+            </div>
+
+            <!-- Dynamic Flow Arrow Overlays in Intersection -->
+            <!-- Barat Flow Arrow pointing Right (Eastbound top lane in Indonesian LHT) -->
+            <div id="flow-arrow-barat" class="absolute left-[calc(50%-70px)] top-[calc(50%-32px)] text-neonEmerald opacity-0 transition-opacity duration-300 pointer-events-none">
+              <i data-lucide="arrow-right" class="w-8 h-8 animate-pulse text-emerald-400"></i>
+            </div>
+            <!-- Timur Flow Arrow pointing Left (Westbound bottom lane in Indonesian LHT) -->
+            <div id="flow-arrow-timur" class="absolute right-[calc(50%-70px)] top-[calc(50%+16px)] text-neonEmerald opacity-0 transition-opacity duration-300 pointer-events-none">
+              <i data-lucide="arrow-left" class="w-8 h-8 animate-pulse text-emerald-400"></i>
+            </div>
+            <!-- Utara/Selatan Flow Arrows -->
+            <div id="flow-arrow-utsel" class="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-300 pointer-events-none">
+              <!-- North going south (East lane) -->
+              <div class="absolute top-[calc(50%-65px)] left-[calc(50%+15px)] text-neonEmerald">
+                <i data-lucide="arrow-down" class="w-8 h-8 animate-pulse text-emerald-400"></i>
+              </div>
+              <!-- South going north (West lane) -->
+              <div class="absolute bottom-[calc(50%-65px)] left-[calc(50%-32px)] text-neonEmerald">
+                <i data-lucide="arrow-up" class="w-8 h-8 animate-pulse text-emerald-400"></i>
+              </div>
+            </div>
+
+            <!-- Traffic Light Physical Housing Modules (Centrally mounted inside Left-Hand Traffic lanes to mirror real Indonesian road standard) -->
+            
+            <!-- BARAT (Barat) Traffic Light Box (Eastbound lane: top-side of West road, horizontal orientation) -->
+            <div class="absolute left-[15%] md:left-[22%] top-[calc(50%-42px)] md:top-[calc(50%-52px)] -translate-y-1/2 flex items-center gap-2 z-30">
+              <span class="text-[8px] font-mono font-bold text-slate-400">BARAT</span>
+              <div id="countdown-barat" class="bg-black text-[10px] md:text-[12px] font-mono font-bold text-slate-500 border border-slate-800 rounded px-1.5 py-0.5 min-w-[24px] text-center shadow-[inset_0_0_6px_rgba(245,158,11,0.1)] transition-all duration-300">--</div>
+              <div class="bg-gray-950 border-2 border-slate-700 rounded-lg p-1 md:p-1.5 flex flex-row gap-1 shadow-lg relative">
+                <!-- Red light circle -->
+                <div id="light-barat-red" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Yellow light circle -->
+                <div id="light-barat-yellow" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Green light circle -->
+                <div id="light-barat-green" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+              </div>
+            </div>
+
+            <!-- EAST (Timur) Traffic Light Box (Westbound lane: bottom-side of East road, horizontal orientation) -->
+            <div class="absolute right-[15%] md:right-[22%] top-[calc(50%+18px)] md:top-[calc(50%+24px)] -translate-y-1/2 flex items-center gap-2 z-30">
+              <div class="bg-gray-950 border-2 border-slate-700 rounded-lg p-1 md:p-1.5 flex flex-row gap-1 shadow-lg relative">
+                <!-- Red light circle -->
+                <div id="light-timur-red" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Yellow light circle -->
+                <div id="light-timur-yellow" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Green light circle -->
+                <div id="light-timur-green" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+              </div>
+              <div id="countdown-timur" class="bg-black text-[10px] md:text-[12px] font-mono font-bold text-slate-500 border border-slate-800 rounded px-1.5 py-0.5 min-w-[24px] text-center shadow-[inset_0_0_6px_rgba(245,158,11,0.1)] transition-all duration-300">--</div>
+              <span class="text-[8px] font-mono font-bold text-slate-400">TIMUR</span>
+            </div>
+
+            <!-- NORTH (Utara) Traffic Light Box (Southbound lane: East-side of North road, vertical orientation) -->
+            <div class="absolute top-[12%] md:top-[16%] left-[calc(50%+45px)] md:left-[calc(50%+55px)] -translate-x-1/2 flex flex-col items-center gap-1.5 z-30">
+              <span class="text-[8px] font-mono font-bold text-slate-400">UTARA</span>
+              <div id="countdown-utara" class="bg-black text-[10px] md:text-[12px] font-mono font-bold text-slate-500 border border-slate-800 rounded px-1.5 py-0.5 min-w-[24px] text-center shadow-[inset_0_0_6px_rgba(245,158,11,0.1)] transition-all duration-300 animate-pulse">--</div>
+              <div class="bg-gray-950 border-2 border-slate-700 rounded-lg p-1 md:p-1.5 flex flex-col gap-1 shadow-lg relative">
+                <!-- Red light circle -->
+                <div id="light-utara-red" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Yellow light circle -->
+                <div id="light-utara-yellow" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Green light circle -->
+                <div id="light-utara-green" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+              </div>
+            </div>
+
+            <!-- SOUTH (Selatan) Traffic Light Box (Northbound lane: West-side of South road, vertical orientation) -->
+            <div class="absolute bottom-[12%] md:bottom-[16%] left-[calc(50%-45px)] md:left-[calc(50%-55px)] -translate-x-1/2 flex flex-col items-center gap-1.5 z-30">
+              <div class="bg-gray-950 border-2 border-slate-700 rounded-lg p-1 md:p-1.5 flex flex-col gap-1 shadow-lg relative">
+                <!-- Red light circle -->
+                <div id="light-selatan-red" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Yellow light circle -->
+                <div id="light-selatan-yellow" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+                <!-- Green light circle -->
+                <div id="light-selatan-green" class="w-4 h-4 md:w-5 md:h-5 rounded-full bg-slate-900 border border-slate-800 transition-all duration-300"></div>
+              </div>
+              <div id="countdown-selatan" class="bg-black text-[10px] md:text-[12px] font-mono font-bold text-slate-500 border border-slate-800 rounded px-1.5 py-0.5 min-w-[24px] text-center shadow-[inset_0_0_6px_rgba(245,158,11,0.1)] transition-all duration-300 animate-pulse">--</div>
+              <span class="text-[8px] font-mono font-bold text-slate-400">SELATAN</span>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Kartu Telemetri Jalur: Metrik Utama -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          
+          <!-- Kartu Telemetri Barat -->
+          <div class="bg-cyberCard border border-gray-850 rounded-xl p-4 flex flex-col hover:border-gray-700 transition-colors">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-2 mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-2.5 h-2.5 rounded-sm bg-neonBlue"></div>
+                <h3 class="font-bold text-sm tracking-wide uppercase text-slate-100">Jalur Barat</h3>
+              </div>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400">BARAT</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-2 mt-1">
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Kepadatan</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-barat-count" class="text-xl md:text-2xl font-bold font-mono text-neonBlue">0</span>
+                  <span class="text-[10px] text-slate-400">mobil</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Durasi Hijau</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-barat-green" class="text-xl md:text-2xl font-bold font-mono text-slate-200">0</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+              
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Status Fuzzy</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-barat-status" class="text-sm font-bold font-mono text-cyan-400 uppercase">SEPI</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Crisp (Sg)</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-barat-crisp" class="text-xl font-bold font-mono text-emerald-400">10</span>
+                  <span class="text-[10px] text-slate-400">s</span>
+                </div>
+              </div>
+              
+              <div class="col-span-2 bg-slate-900/40 p-2.5 border border-gray-800 rounded-lg flex items-center justify-between">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider">Sisa Detik</span>
+                <div class="flex items-baseline gap-1">
+                  <span id="metric-barat-countdown" class="text-xl font-bold font-mono text-amber-500">--</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kartu Telemetri Timur -->
+          <div class="bg-cyberCard border border-gray-850 rounded-xl p-4 flex flex-col hover:border-gray-700 transition-colors">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-2 mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-2.5 h-2.5 rounded-sm bg-neonAmber"></div>
+                <h3 class="font-bold text-sm tracking-wide uppercase text-slate-100">Jalur Timur</h3>
+              </div>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400">TIMUR</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-2 mt-1">
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Kepadatan</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-timur-count" class="text-xl md:text-2xl font-bold font-mono text-neonAmber">0</span>
+                  <span class="text-[10px] text-slate-400">mobil</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Durasi Hijau</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-timur-green" class="text-xl md:text-2xl font-bold font-mono text-slate-200">0</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+              
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Status Fuzzy</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-timur-status" class="text-sm font-bold font-mono text-cyan-400 uppercase">SEPI</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Crisp (Sg)</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-timur-crisp" class="text-xl font-bold font-mono text-emerald-400">10</span>
+                  <span class="text-[10px] text-slate-400">s</span>
+                </div>
+              </div>
+              
+              <div class="col-span-2 bg-slate-900/40 p-2.5 border border-gray-800 rounded-lg flex items-center justify-between">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider">Sisa Detik</span>
+                <div class="flex items-baseline gap-1">
+                  <span id="metric-timur-countdown" class="text-xl font-bold font-mono text-amber-500">--</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kartu Telemetri Utara-Selatan (UTSEL) -->
+          <div class="bg-cyberCard border border-gray-850 rounded-xl p-4 flex flex-col hover:border-gray-700 transition-colors">
+            <div class="flex items-center justify-between border-b border-gray-800 pb-2 mb-3">
+              <div class="flex items-center gap-2">
+                <div class="w-2.5 h-2.5 rounded-sm bg-violet-400"></div>
+                <h3 class="font-bold text-sm tracking-wide uppercase text-slate-100">Utara-Selatan</h3>
+              </div>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400">UT-SEL</span>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-2 mt-1">
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Kepadatan</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-utsel-count" class="text-xl md:text-2xl font-bold font-mono text-violet-400">0</span>
+                  <span class="text-[10px] text-slate-400">mobil</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Durasi Hijau</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-utsel-green" class="text-xl md:text-2xl font-bold font-mono text-slate-200">0</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+              
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Status Fuzzy</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-utsel-status" class="text-sm font-bold font-mono text-cyan-400 uppercase">SEPI</span>
+                </div>
+              </div>
+              <div class="bg-slate-950/40 p-2.5 border border-gray-800 rounded-lg">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider block">Crisp (Sg)</span>
+                <div class="flex items-baseline gap-1 mt-1">
+                  <span id="metric-utsel-crisp" class="text-xl font-bold font-mono text-emerald-400">10</span>
+                  <span class="text-[10px] text-slate-400">s</span>
+                </div>
+              </div>
+              
+              <div class="col-span-2 bg-slate-900/40 p-2.5 border border-gray-800 rounded-lg flex items-center justify-between">
+                <span class="text-[10px] text-slate-400 uppercase tracking-wider">Sisa Detik</span>
+                <div class="flex items-baseline gap-1">
+                  <span id="metric-utsel-countdown" class="text-xl font-bold font-mono text-amber-500">--</span>
+                  <span class="text-[10px] text-slate-400">detik</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT WORKSPACE AREA (Grid Span 5): Systems Center, Charts & Simulators -->
+      <section class="lg:col-span-5 flex flex-col gap-6">
+        
+        <!-- SIMULATOR PENGONTROL AKTIF (SIMULATOR ESP32) -->
+        <div class="bg-cyberCard border border-gray-800 rounded-xl p-5 flex flex-col shadow-lg">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-gray-800 pb-3 mb-4">
+            <div class="flex items-center gap-2">
+              <span id="simulatorActiveIndicator" class="flex h-2 w-2 rounded-full bg-gray-500"></span>
+              <h2 class="font-bold text-sm uppercase text-slate-200">Simulator Pengendali Fuzzy ESP32</h2>
+            </div>
+            <!-- Simulasi Toggle -->
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-slate-400">Simulasi:</span>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="simToggleCheckbox" class="sr-only peer" onchange="toggleSimulatorState(this.checked)">
+                <div class="w-9 h-5 bg-slate-800 hover:bg-slate-705 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-gray-300 after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-neonEmerald"></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Form Konfigurasi Simulator -->
+          <div class="space-y-4">
+            
+            <!-- Manual MQTT Sender & PIN Verification -->
+            <div class="bg-slate-950/60 p-3 border border-gray-800 rounded-lg flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-slate-300 font-semibold uppercase tracking-wider flex items-center gap-1.5 font-mono">
+                  <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                  Kirim Data via MQTT (Manual)
+                </span>
+                <span class="text-[10px] text-slate-500 font-mono">PIN Default: 1234</span>
+              </div>
+              
+              <div class="flex flex-col sm:flex-row gap-2 mt-1">
+                <div class="relative flex-grow">
+                  <input type="password" id="simMqttPinInput" placeholder="PIN Validasi (cth: 1234)" class="w-full bg-slate-900 border border-gray-850 rounded px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500 transition-colors">
+                </div>
+                <button type="button" id="btnSendMqttManual" onclick="publishCurrentTelemetryManual()" class="bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white text-xs font-bold font-mono px-3 py-1.5 rounded flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider transition-colors shrink-0">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                  <span>Kirim</span>
+                </button>
+              </div>
+
+              <!-- Status Inline Alert Container -->
+              <span id="simMqttPinError" class="text-[11px] text-red-400 font-medium font-mono hidden mt-1 border-t border-red-950/30 pt-1"></span>
+              <span id="simMqttPinSuccess" class="text-[11px] text-emerald-400 font-medium font-mono hidden mt-1 border-t border-emerald-950/30 pt-1"></span>
+            </div>
+
+            <!-- Slider Pengatur Kepadatan -->
+            <div class="space-y-3">
+              <!-- Sensor Jalur Barat -->
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="text-slate-400 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-neonBlue"></span> Laju Aliran Barat (λ):
+                  </span>
+                  <span class="font-mono text-neonBlue font-semibold" id="simBaratCountLabel">8 m/mnt</span>
+                </div>
+                <input type="range" id="simBaratCountSlider" min="2" max="45" value="8" oninput="updateSimCountLabels()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-neonBlue">
+              </div>
+
+              <!-- Sensor Jalur Timur -->
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="text-slate-400 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-neonAmber"></span> Laju Aliran Timur (λ):
+                  </span>
+                  <span class="font-mono text-neonAmber font-semibold" id="simTimurCountLabel">6 m/mnt</span>
+                </div>
+                <input type="range" id="simTimurCountSlider" min="2" max="45" value="6" oninput="updateSimCountLabels()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-neonAmber">
+              </div>
+
+              <!-- Sensor Jalur Utara-Selatan -->
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="text-slate-400 flex items-center gap-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-violet-400"></span> Laju Aliran Utara-Selatan (λ):
+                  </span>
+                  <span class="font-mono text-violet-400 font-semibold" id="simUtselCountLabel">5 m/mnt</span>
+                </div>
+                <input type="range" id="simUtselCountSlider" min="2" max="45" value="5" oninput="updateSimCountLabels()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-violet-400">
+              </div>
+            </div>
+
+            <!-- Penjelasan Sandbox Logika Fuzzy Mamdani -->
+            <div class="text-[11px] leading-relaxed text-slate-400 bg-slate-950 p-2.5 rounded-lg border border-gray-800 flex items-start gap-2">
+              <i data-lucide="info" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
+              <div>
+                <strong class="text-slate-300">Algoritma Poisson:</strong> Simulator menghasilkan antrean kendaraan dinamis menggunakan distribusi Poisson $P(k) = \frac{\lambda^k e^{-\lambda}}{k!}$ untuk kedatangan kendaraan baru, dan menguranginya secara real-time saat fase hijau aktif.
+              </div>
+            </div>
+            
+          </div>
+        </div>
+
+        <!-- STATUS INDIKATOR KENDARAAN DARURAT (EMERGENCY STATUS INDICATOR) -->
+        <div class="bg-cyberCard border border-red-500/35 rounded-xl p-5 flex flex-col shadow-lg transition-all duration-300">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3 mb-4">
+            <div class="flex items-center gap-2">
+              <span class="flex h-2.5 w-2.5 rounded-full bg-red-500 animate-pulse"></span>
+              <h2 class="font-bold text-xs uppercase text-slate-200 font-mono tracking-wider">Status Kendaraan Darurat</h2>
+            </div>
+            <span class="text-[9px] bg-red-950/80 text-red-400 border border-red-900/40 px-1.5 py-0.2 rounded font-mono uppercase">Topic: fuzzytraffic/emergency</span>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Grid Indikator Status Jalur -->
+            <div class="grid grid-cols-3 gap-2">
+              <!-- BARAT -->
+              <div id="indicatorBarat" class="bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300">
+                <span class="font-mono text-[10px] text-slate-400 font-medium whitespace-nowrap">BARAT</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="dotBarat" class="w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300"></span>
+                  <span id="textBarat" class="font-mono text-[9px] font-bold text-slate-500">NORMAL</span>
+                </div>
+              </div>
+
+              <!-- TIMUR -->
+              <div id="indicatorTimur" class="bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300">
+                <span class="font-mono text-[10px] text-slate-400 font-medium whitespace-nowrap">TIMUR</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="dotTimur" class="w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300"></span>
+                  <span id="textTimur" class="font-mono text-[9px] font-bold text-slate-500">NORMAL</span>
+                </div>
+              </div>
+
+              <!-- UT-SEL -->
+              <div id="indicatorUtsel" class="bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300">
+                <span class="font-mono text-[10px] text-slate-400 font-medium whitespace-nowrap">UT-SEL</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="dotUtsel" class="w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300"></span>
+                  <span id="textUtsel" class="font-mono text-[9px] font-bold text-slate-500">NORMAL</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Global Status Summary Bar -->
+            <div class="bg-slate-950/70 border border-gray-850 p-2.5 rounded-lg flex items-center justify-between text-[10px] font-mono">
+              <span class="text-slate-400 uppercase tracking-wider">Status Sistem:</span>
+              <span id="emergencyActiveText" class="text-emerald-400 font-bold tracking-widest uppercase">NORMAL</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- Global Full-Width Stats & Charts Area -->
+    <section class="max-w-7xl w-full mx-auto px-4 md:px-8 pb-10">
+      <div class="bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-2xl flex flex-col gap-6">
+        <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="line-chart" class="w-5 h-5 text-neonBlue"></i>
+            <h2 class="font-bold text-sm tracking-wide uppercase text-slate-200">Riwayat Metrik Telemetri (20 Sampel Terakhir)</h2>
+          </div>
+          <span class="text-xs text-slate-400 font-mono">Grafik Real-Time Aktif</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Line Chart Container: Vehicle Count History -->
+          <div class="bg-slate-950/60 border border-gray-800/80 rounded-xl p-4 min-h-[280px] flex flex-col">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-semibold text-slate-300">Riwayat Jumlah Kendaraan</span>
+              <span class="text-[10px] font-mono text-slate-500">Jumlah (mobil) vs Waktu</span>
+            </div>
+            <div class="flex-grow relative">
+              <canvas id="vehicleCountChart" class="w-full h-[240px]"></canvas>
+            </div>
+          </div>
+
+          <!-- Bar Chart Container: Allocated Green Duration -->
+          <div class="bg-slate-950/60 border border-gray-800/80 rounded-xl p-4 min-h-[280px] flex flex-col">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-semibold text-slate-300">Riwayat Alokasi Lampu Hijau</span>
+              <span class="text-[10px] font-mono text-slate-500">Durasi (detik) vs Waktu</span>
+            </div>
+            <div class="flex-grow relative">
+              <canvas id="greenDurationChart" class="w-full h-[240px]"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div> <!-- Closing mainDashboardView -->
+
+  <!-- Fuzzy Explanation & Rule Table Page (Second Page View) -->
+  <main id="fuzzyExplanationPage" class="hidden flex-grow p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto flex flex-col gap-8 select-none">
+    
+    <!-- Premium Banner Header -->
+    <div class="relative bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border border-indigo-500/30 rounded-2xl p-6 md:p-8 overflow-hidden shadow-2xl">
+      <!-- Ambient light effect -->
+      <div class="absolute -top-24 -left-24 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl"></div>
+      <div class="absolute -bottom-24 -right-24 w-48 h-48 bg-cyan-500/10 rounded-full blur-3xl"></div>
+      
+      <div class="relative flex flex-col md:flex-row md:items-center justify-between gap-6 z-10">
+        <div class="space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="flex h-2 w-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-widest font-mono">Teori Kendali Otomatis</span>
+          </div>
+          <h2 class="text-2xl md:text-3xl font-black tracking-tight text-white font-sans uppercase">
+            Analisis Logika Fuzzy Mamdani
+          </h2>
+          <p class="text-xs md:text-sm text-slate-400 leading-relaxed max-w-2xl">
+            Sistem lampu lalu lintas pintar ini menggunakan metodologi <strong class="text-indigo-300">Fuzzy Inference System (FIS) Mamdani</strong> untuk menghitung durasi hijau secara dinamis berdasarkan data antrean kendaraan.
+          </p>
+        </div>
+        
+        <button onclick="toggleFuzzyPage()" class="self-start md:self-auto bg-indigo-600 hover:bg-indigo-500 text-white font-mono font-bold text-xs py-2.5 px-5 rounded-xl flex items-center gap-2 transition-all duration-300 shadow-lg shadow-indigo-600/30 active:scale-95 cursor-pointer">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>KEMBALI KE DASBOR</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Bento Grid Content -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- LEFT SIDE: Theory and Membership Functions (Span 7) -->
+      <div class="lg:col-span-7 flex flex-col gap-6">
+        
+        <!-- Concept Explanation Bento Box -->
+        <div class="bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-lg flex flex-col gap-4">
+          <div class="flex items-center gap-2 border-b border-gray-800 pb-3">
+            <i data-lucide="cpu" class="w-5 h-5 text-indigo-400"></i>
+            <h3 class="font-bold text-sm text-slate-200 uppercase tracking-wide">3 Tahap Algoritma Mamdani</h3>
+          </div>
+          
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div class="bg-slate-950/60 border border-gray-850 p-4 rounded-xl flex flex-col gap-2">
+              <div class="flex items-center gap-1.5 text-cyan-400 font-bold font-mono">
+                <span class="w-4 h-4 rounded-full bg-cyan-950 flex items-center justify-center text-[10px]">1</span>
+                <span>Fuzzifikasi</span>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Mengubah nilai tegas (jumlah kendaraan nyata) menjadi nilai linguistik (<strong>SEPI</strong>, <strong>SEDANG</strong>, <strong>PADAT</strong>) menggunakan fungsi keanggotaan.
+              </p>
+            </div>
+
+            <div class="bg-slate-950/60 border border-gray-850 p-4 rounded-xl flex flex-col gap-2">
+              <div class="flex items-center gap-1.5 text-amber-400 font-bold font-mono">
+                <span class="w-4 h-4 rounded-full bg-amber-950 flex items-center justify-center text-[10px]">2</span>
+                <span>Inferensi Aturan</span>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Mengevaluasi basis aturan fuzzy (IF-THEN) untuk menentukan konsekuensi linguistik durasi hijau (<strong>SINGKAT</strong>, <strong>SEDANG</strong>, <strong>LAMA</strong>).
+              </p>
+            </div>
+
+            <div class="bg-slate-950/60 border border-gray-850 p-4 rounded-xl flex flex-col gap-2">
+              <div class="flex items-center gap-1.5 text-violet-400 font-bold font-mono">
+                <span class="w-4 h-4 rounded-full bg-violet-950 flex items-center justify-center text-[10px]">3</span>
+                <span>Defuzzifikasi</span>
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Mengonversi output logika fuzzy kembali ke nilai detik tegas (durasi hijau final) dengan metode centroid atau interpolasi singleton.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Membership Functions Graphical Visualizers -->
+        <div class="bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-lg flex flex-col gap-5">
+          <div class="flex items-center gap-2 border-b border-gray-800 pb-3">
+            <i data-lucide="sliders" class="w-5 h-5 text-indigo-400"></i>
+            <h3 class="font-bold text-sm text-slate-200 uppercase tracking-wide">Representasi Fungsi Keanggotaan (Membership Functions)</h3>
+          </div>
+
+          <div class="space-y-6">
+            <!-- Input Membership Functions -->
+            <div class="space-y-2">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-bold text-slate-300">1. Input: Kepadatan Kendaraan (Jumlah Mobil)</span>
+                <span class="text-[10px] font-mono text-slate-500">Rentang: 0 - 60 Kendaraan</span>
+              </div>
+              
+              <!-- Responsive SVG for Input -->
+              <svg class="w-full h-40 bg-slate-950/40 rounded-xl p-3 border border-gray-850" viewBox="0 0 400 130">
+                <!-- Grid Lines -->
+                <line x1="40" y1="15" x2="380" y2="15" stroke="#1e293b" stroke-dasharray="3,3" />
+                <line x1="40" y1="60" x2="380" y2="60" stroke="#1e293b" stroke-dasharray="3,3" />
+                <line x1="40" y1="105" x2="380" y2="105" stroke="#334155" />
+                
+                <!-- Y Axis Labels -->
+                <text x="12" y="19" class="text-[9px] font-mono fill-slate-500">1.0</text>
+                <text x="12" y="64" class="text-[9px] font-mono fill-slate-500">0.5</text>
+                <text x="12" y="109" class="text-[9px] font-mono fill-slate-500">0.0</text>
+
+                <!-- SEPI Curve (Cyan) -->
+                <path d="M 40 15 L 100 15 L 130 105" fill="none" stroke="#06b6d4" stroke-width="2" />
+                <text x="65" y="32" class="text-[9px] font-mono font-black fill-cyan-400">SEPI</text>
+
+                <!-- SEDANG Curve (Amber) -->
+                <path d="M 100 105 L 148 15 L 190 15 L 220 105" fill="none" stroke="#f59e0b" stroke-width="2" />
+                <text x="155" y="32" class="text-[9px] font-mono font-black fill-amber-400">SEDANG</text>
+
+                <!-- PADAT Curve (Violet) -->
+                <path d="M 190 105 L 250 15 L 380 15" fill="none" stroke="#8b5cf6" stroke-width="2" />
+                <text x="280" y="32" class="text-[9px] font-mono font-black fill-violet-400">PADAT</text>
+
+                <!-- X Axis Labels -->
+                <text x="40" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">0</text>
+                <text x="100" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">10</text>
+                <text x="130" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">15</text>
+                <text x="190" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">25</text>
+                <text x="250" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">35</text>
+                <text x="380" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">60</text>
+              </svg>
+            </div>
+
+            <!-- Output Membership Functions -->
+            <div class="space-y-2">
+              <div class="flex justify-between items-center text-xs">
+                <span class="font-bold text-slate-300">2. Output: Durasi Lampu Hijau (Detik)</span>
+                <span class="text-[10px] font-mono text-slate-500">Rentang: 5s - 30s</span>
+              </div>
+              
+              <!-- Responsive SVG for Output -->
+              <svg class="w-full h-40 bg-slate-950/40 rounded-xl p-3 border border-gray-850" viewBox="0 0 400 130">
+                <!-- Grid Lines -->
+                <line x1="40" y1="15" x2="380" y2="15" stroke="#1e293b" stroke-dasharray="3,3" />
+                <line x1="40" y1="60" x2="380" y2="60" stroke="#1e293b" stroke-dasharray="3,3" />
+                <line x1="40" y1="105" x2="380" y2="105" stroke="#334155" />
+                
+                <!-- Y Axis Labels -->
+                <text x="12" y="19" class="text-[9px] font-mono fill-slate-500">1.0</text>
+                <text x="12" y="64" class="text-[9px] font-mono fill-slate-500">0.5</text>
+                <text x="12" y="109" class="text-[9px] font-mono fill-slate-500">0.0</text>
+
+                <!-- SINGKAT (Cyan) -->
+                <path d="M 70 105 L 100 15 L 160 105" fill="none" stroke="#06b6d4" stroke-width="2" />
+                <text x="92" y="36" class="text-[9px] font-mono font-black fill-cyan-400">SINGKAT</text>
+
+                <!-- SEDANG (Amber) -->
+                <path d="M 130 105 L 200 15 L 260 105" fill="none" stroke="#f59e0b" stroke-width="2" />
+                <text x="187" y="36" class="text-[9px] font-mono font-black fill-amber-400">SEDANG</text>
+
+                <!-- LAMA (Violet) -->
+                <path d="M 230 105 L 320 15 L 380 105" fill="none" stroke="#8b5cf6" stroke-width="2" />
+                <text x="312" y="36" class="text-[9px] font-mono font-black fill-violet-400">LAMA</text>
+
+                <!-- X Axis Labels -->
+                <text x="70" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">5s</text>
+                <text x="100" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">10s</text>
+                <text x="130" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">12s</text>
+                <text x="200" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">20s</text>
+                <text x="260" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">25s</text>
+                <text x="320" y="118" class="text-[9px] font-mono fill-slate-500" text-anchor="middle">30s</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT SIDE: Rule Tables & Dynamic Sandbox (Span 5) -->
+      <div class="lg:col-span-5 flex flex-col gap-6">
+        
+        <!-- Live Interactive Sandbox Simulator -->
+        <div class="bg-gradient-to-br from-[#1e293b] to-[#0f172a] border border-cyan-500/30 rounded-xl p-5 shadow-2xl flex flex-col gap-4">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div class="flex items-center gap-2">
+              <span class="flex h-2.5 w-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+              <h3 class="font-bold text-sm text-slate-200 uppercase tracking-wide">Kalkulator Sandbox Fuzzy</h3>
+            </div>
+            <span class="text-[9px] bg-cyan-950/80 text-cyan-400 border border-cyan-900/40 px-2 py-0.5 rounded font-mono uppercase">Interaktif</span>
+          </div>
+
+          <!-- Slider Input Controls -->
+          <div class="space-y-3 bg-slate-950/60 p-4 rounded-xl border border-gray-850">
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-slate-400">Crisp Input (Jumlah Antrean):</span>
+              <span class="font-mono text-cyan-400 font-bold text-sm" id="sandboxValueDisplay">8 Kendaraan</span>
+            </div>
+            <input type="range" id="sandboxSlider" min="0" max="60" value="8" oninput="updateFuzzySandbox()" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+          </div>
+
+          <!-- Real-time Defuzzification Output Widget -->
+          <div class="bg-cyan-950/30 border border-cyan-500/20 p-4 rounded-xl flex items-center justify-between gap-4">
+            <div class="space-y-1">
+              <span class="text-[9px] text-cyan-400 font-mono tracking-widest uppercase block">Output Durasi Hijau</span>
+              <span class="text-2xl font-black font-mono text-white tracking-wider" id="sandboxDurationDisplay">9 Detik</span>
+            </div>
+            <i data-lucide="trending-up" class="w-8 h-8 text-cyan-400 shrink-0"></i>
+          </div>
+
+          <!-- Live Rule Activation Progress indicators -->
+          <div class="space-y-3">
+            <span class="text-xs font-semibold text-slate-300">Derajat Keanggotaan Linguistik (Fuzzified):</span>
+            
+            <div class="space-y-2 bg-slate-950/40 p-3 rounded-lg border border-gray-850/60 text-xs font-mono">
+              <!-- SEPI -->
+              <div class="space-y-1">
+                <div class="flex justify-between items-center text-[10px]">
+                  <span class="text-cyan-400 font-bold">μSEPI:</span>
+                  <span id="sandboxSepiVal" class="text-slate-300">100%</span>
+                </div>
+                <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                  <div id="sandboxSepiBar" class="bg-cyan-500 h-full rounded-full transition-all duration-150" style="width: 100%"></div>
+                </div>
+              </div>
+
+              <!-- SEDANG -->
+              <div class="space-y-1">
+                <div class="flex justify-between items-center text-[10px]">
+                  <span class="text-amber-400 font-bold">μSEDANG:</span>
+                  <span id="sandboxSedangVal" class="text-slate-300">0%</span>
+                </div>
+                <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                  <div id="sandboxSedangBar" class="bg-amber-500 h-full rounded-full transition-all duration-150" style="width: 0%"></div>
+                </div>
+              </div>
+
+              <!-- PADAT -->
+              <div class="space-y-1">
+                <div class="flex justify-between items-center text-[10px]">
+                  <span class="text-violet-400 font-bold">μPADAT:</span>
+                  <span id="sandboxPadatVal" class="text-slate-300">0%</span>
+                </div>
+                <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+                  <div id="sandboxPadatBar" class="bg-violet-500 h-full rounded-full transition-all duration-150" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inference Rule Explanation Bubble -->
+          <div class="bg-slate-950/70 p-3 rounded-xl border border-gray-850 text-[11px] font-mono leading-relaxed text-slate-400">
+            <span class="text-indigo-400 font-semibold block mb-1 uppercase text-[10px]">Status Inferensi:</span>
+            <div id="sandboxRuleInferenceText">Aturan <strong>SEPI</strong> teraktivasi penuh (100%).</div>
+          </div>
+        </div>
+
+        <!-- Static Truth Rules Reference Table -->
+        <div class="bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-lg flex flex-col gap-4">
+          <div class="flex items-center gap-2 border-b border-gray-800 pb-3">
+            <i data-lucide="table" class="w-5 h-5 text-indigo-400"></i>
+            <h3 class="font-bold text-sm text-slate-200 uppercase tracking-wide">Rentang Output Klasifikasi</h3>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs font-mono border-collapse">
+              <thead>
+                <tr class="border-b border-gray-800 bg-slate-950/50">
+                  <th class="py-2 px-3 text-indigo-400 font-bold uppercase tracking-wider text-[10px]">Kondisi Input</th>
+                  <th class="py-2 px-3 text-indigo-400 font-bold uppercase tracking-wider text-[10px]">Linguistik Output</th>
+                  <th class="py-2 px-3 text-indigo-400 font-bold uppercase tracking-wider text-[10px]">Rentang Waktu</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-850">
+                <tr class="hover:bg-slate-900/30">
+                  <td class="py-2.5 px-3">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold text-cyan-400 bg-cyan-950/30 border border-cyan-900/30">SEPI</span>
+                    <span class="text-[10px] text-slate-500 ml-1">(0 - 10 m)</span>
+                  </td>
+                  <td class="py-2.5 px-3 font-semibold text-slate-300">SINGKAT</td>
+                  <td class="py-2.5 px-3 text-cyan-400 font-bold">5s - 10s</td>
+                </tr>
+                <tr class="hover:bg-slate-900/30">
+                  <td class="py-2.5 px-3">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold text-amber-400 bg-amber-950/30 border border-amber-900/30">SEDANG</span>
+                    <span class="text-[10px] text-slate-500 ml-1">(11 - 25 m)</span>
+                  </td>
+                  <td class="py-2.5 px-3 font-semibold text-slate-300">SEDANG</td>
+                  <td class="py-2.5 px-3 text-amber-400 font-bold">11s - 18s</td>
+                </tr>
+                <tr class="hover:bg-slate-900/30">
+                  <td class="py-2.5 px-3">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold text-violet-400 bg-violet-950/30 border border-violet-900/30">PADAT</span>
+                    <span class="text-[10px] text-slate-500 ml-1">(26 - 60 m)</span>
+                  </td>
+                  <td class="py-2.5 px-3 font-semibold text-slate-300">LAMA</td>
+                  <td class="py-2.5 px-3 text-violet-400 font-bold">19s - 30s</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="text-[10px] leading-relaxed text-slate-500 font-mono mt-1">
+            * Rentang waktu dihitung secara presisi menggunakan fungsi interpolasi linier di ESP32, meniru proses defuzzifikasi centroid centroidal real-time.
+          </p>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- SECTION 2: Premium 27-Rule Table & Theoretical Analysis (Thesis Standard) -->
+    <div class="border-t border-gray-800/80 pt-8 flex flex-col gap-6">
+      <div class="flex flex-col gap-2">
+        <h3 class="text-xl font-bold tracking-tight text-white uppercase font-sans flex items-center gap-2">
+          <i data-lucide="book-open" class="w-6 h-6 text-indigo-400"></i>
+          Spesifikasi Model &amp; Formulasi Akademik (BAB III / IV)
+        </h3>
+        <p class="text-xs text-slate-400 max-w-4xl leading-relaxed">
+          Berikut merupakan struktur lengkap sistem inferensi dengan **27 Aturan Kombinatorik** dan contoh analisis perhitungan numerik lengkap. Format ini dirancang khusus untuk memenuhi standar penulisan tugas akhir / skripsi.
+        </p>
+      </div>
+
+      <!-- Principles of Rules block -->
+      <div class="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-gray-800/80 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6 text-xs shadow-inner">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-violet-950/50 flex items-center justify-center text-violet-400 font-black shrink-0 border border-violet-900/30">1</div>
+          <div class="space-y-1">
+            <h4 class="font-bold text-slate-200">Prinsip Prioritas Utama</h4>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Jika jalan target <strong class="text-violet-300">PADAT</strong>, maka lampu hijau cenderung <strong class="text-violet-300">LEBIH LAMA</strong> agar antrean dapat diurai secara optimal.
+            </p>
+          </div>
+        </div>
+        
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-950/50 flex items-center justify-center text-amber-400 font-black shrink-0 border border-amber-900/30">2</div>
+          <div class="space-y-1">
+            <h4 class="font-bold text-slate-200">Prinsip Keseimbangan</h4>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Jika jalan target <strong class="text-amber-300">SEDANG</strong>, maka durasi lampu hijau akan disesuaikan secara dinamis dengan membandingkan tingkat kepadatan jalan penyeberang lainnya.
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-cyan-950/50 flex items-center justify-center text-cyan-400 font-black shrink-0 border border-cyan-900/30">3</div>
+          <div class="space-y-1">
+            <h4 class="font-bold text-slate-200">Prinsip Efisiensi Siklus</h4>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              Jika jalan target <strong class="text-cyan-300">SEDIKIT</strong>, maka durasi lampu hijau selalu dibuat <strong class="text-cyan-300">PENDEK</strong> karena tidak diperlukan waktu hijau panjang yang membuang siklus.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Tabbed 27-Rules Table Widget (Span 6) -->
+        <div class="lg:col-span-6 flex flex-col bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-lg gap-4">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="table" class="w-5 h-5 text-indigo-400"></i>
+              <h4 class="font-bold text-sm text-slate-200 uppercase tracking-wide">Basis 27 Aturan Fuzzy (Mamdani)</h4>
+            </div>
+            <span class="text-[9px] bg-slate-900 border border-slate-800 text-slate-400 font-mono px-2 py-0.5 rounded font-bold uppercase">Truth Table</span>
+          </div>
+          
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Pembagian rule berdasarkan tingkat kepadatan arah target (Barat) dikombinasikan dengan arah pembanding (Timur dan Utara-Selatan). Gunakan tab di bawah ini untuk memfilter basis aturan.
+          </p>
+          
+          <!-- Tabs Header -->
+          <div class="flex gap-2 p-1 bg-slate-950/60 rounded-xl border border-gray-850 shrink-0">
+            <button id="ruleTabBtn_padat" onclick="changeFuzzyRuleTab('padat')" class="fuzzy-rule-tab-btn flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold font-mono border transition-all duration-300 bg-indigo-600 text-white border-indigo-500/50">
+              Barat Padat (1-9)
+            </button>
+            <button id="ruleTabBtn_sedang" onclick="changeFuzzyRuleTab('sedang')" class="fuzzy-rule-tab-btn flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold font-mono border transition-all duration-300 bg-slate-900 text-slate-400 border-slate-800">
+              Barat Sedang (10-18)
+            </button>
+            <button id="ruleTabBtn_sedikit" onclick="changeFuzzyRuleTab('sedikit')" class="fuzzy-rule-tab-btn flex-1 py-1.5 px-2.5 rounded-lg text-xs font-bold font-mono border transition-all duration-300 bg-slate-900 text-slate-400 border-slate-800">
+              Barat Sedikit (19-27)
+            </button>
+          </div>
+          
+          <!-- Tab Panels -->
+          <div class="overflow-y-auto max-h-[380px] pr-1 scrollbar-thin">
+            <!-- Panel 1: Barat Padat -->
+            <div id="rulePanel_padat" class="fuzzy-rule-panel space-y-2">
+              <table class="w-full text-left text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr class="border-b border-gray-800 bg-slate-950/30 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+                    <th class="py-2 px-2">No</th>
+                    <th class="py-2 px-2">Barat (Target)</th>
+                    <th class="py-2 px-2">Timur</th>
+                    <th class="py-2 px-2">Utara</th>
+                    <th class="py-2 px-2 text-right">Output (Detik)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-850 text-slate-300">
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">1</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-violet-400">50s (Panjang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">2</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-violet-400">50s (Panjang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">3</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">4</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-violet-400">50s (Panjang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">5</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">6</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">7</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">8</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">9</td>
+                    <td class="py-2 px-2 text-violet-400 font-bold">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Panel 2: Barat Sedang -->
+            <div id="rulePanel_sedang" class="fuzzy-rule-panel space-y-2 hidden">
+              <table class="w-full text-left text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr class="border-b border-gray-800 bg-slate-950/30 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+                    <th class="py-2 px-2">No</th>
+                    <th class="py-2 px-2">Barat (Target)</th>
+                    <th class="py-2 px-2">Timur</th>
+                    <th class="py-2 px-2">Utara</th>
+                    <th class="py-2 px-2 text-right">Output (Detik)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-850 text-slate-300">
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">10</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">11</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">12</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">13</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-amber-400">30s (Sedang)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">14</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">15</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">16</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">17</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">18</td>
+                    <td class="py-2 px-2 text-amber-400 font-bold">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Panel 3: Barat Sedikit -->
+            <div id="rulePanel_sedikit" class="fuzzy-rule-panel space-y-2 hidden">
+              <table class="w-full text-left text-[11px] font-mono border-collapse">
+                <thead>
+                  <tr class="border-b border-gray-800 bg-slate-950/30 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
+                    <th class="py-2 px-2">No</th>
+                    <th class="py-2 px-2">Barat (Target)</th>
+                    <th class="py-2 px-2">Timur</th>
+                    <th class="py-2 px-2">Utara</th>
+                    <th class="py-2 px-2 text-right">Output (Detik)</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-850 text-slate-300">
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">19</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">20</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">21</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">22</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">23</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">24</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">25</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-cyan-400">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">26</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-amber-400">Sedang (M)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                  <tr class="hover:bg-slate-900/30">
+                    <td class="py-2 px-2 text-slate-500">27</td>
+                    <td class="py-2 px-2 text-cyan-400 font-bold">Sedikit (S)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-violet-400">Padat (P)</td>
+                    <td class="py-2 px-2 text-right font-black text-cyan-400">10s (Pendek)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detailed Calculation Example (Span 6) -->
+        <div class="lg:col-span-6 flex flex-col bg-cyberCard border border-gray-800 rounded-xl p-5 shadow-lg gap-4 text-xs font-mono">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="calculator" class="w-5 h-5 text-indigo-400"></i>
+              <h4 class="font-bold text-sm text-slate-200 uppercase tracking-wide">Studi Kasus Analisis Numerik</h4>
+            </div>
+            <span class="text-[9px] bg-indigo-950 border border-indigo-900/50 text-indigo-400 px-2 py-0.5 rounded font-mono font-bold uppercase">Manual Formula</span>
+          </div>
+
+          <div class="bg-slate-950/60 p-3 border border-gray-850 rounded-xl space-y-2">
+            <span class="text-indigo-400 font-bold block text-[10px]">1. NILAI DEVIASI INPUT SENSOR:</span>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="bg-slate-900 border border-slate-800/80 p-2 rounded-lg">
+                <span class="text-[9px] text-slate-500 block">Barat (X)</span>
+                <span class="text-sm font-black text-violet-400">13</span>
+              </div>
+              <div class="bg-slate-900 border border-slate-800/80 p-2 rounded-lg">
+                <span class="text-[9px] text-slate-500 block">Timur (Y)</span>
+                <span class="text-sm font-black text-amber-400">7</span>
+              </div>
+              <div class="bg-slate-900 border border-slate-800/80 p-2 rounded-lg">
+                <span class="text-[9px] text-slate-500 block">Utara (Z)</span>
+                <span class="text-sm font-black text-cyan-400">4</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-4 max-h-[350px] overflow-y-auto pr-1 scrollbar-thin">
+            <!-- Tahap 1: Fuzzifikasi -->
+            <div class="space-y-2">
+              <span class="text-indigo-300 font-bold block border-b border-gray-850 pb-1 text-[11px]">TAHAP I: FUZZIFIKASI</span>
+              
+              <!-- Barat -->
+              <div class="space-y-1">
+                <span class="text-slate-300 font-bold text-[11px]">• Variabel Barat (13):</span>
+                <div class="bg-slate-950/40 border border-gray-850 p-2 rounded-lg space-y-1 text-[10px] leading-relaxed text-slate-400">
+                  <div>μ<span class="text-cyan-400">Sedikit</span>(13) = <span class="text-slate-300 font-bold">0</span></div>
+                  <div>μ<span class="text-amber-400">Sedang</span>(13) = <span class="font-mono text-slate-500">(15 - 13) / (15 - 10)</span> = <span class="text-amber-400 font-bold">0.4</span></div>
+                  <div>μ<span class="text-violet-400">Padat</span>(13) = <span class="font-mono text-slate-500">(13 - 10) / (15 - 10)</span> = <span class="text-violet-400 font-bold">0.6</span></div>
+                </div>
+              </div>
+
+              <!-- Timur -->
+              <div class="space-y-1">
+                <span class="text-slate-300 font-bold text-[11px]">• Variabel Timur (7):</span>
+                <div class="bg-slate-950/40 border border-gray-850 p-2 rounded-lg space-y-1 text-[10px] leading-relaxed text-slate-400">
+                  <div>μ<span class="text-cyan-400">Sedikit</span>(7) = <span class="font-mono text-slate-500">(10 - 7) / (10 - 5)</span> = <span class="text-cyan-400 font-bold">0.6</span></div>
+                  <div>μ<span class="text-amber-400">Sedang</span>(7) = <span class="font-mono text-slate-500">(7 - 5) / (10 - 5)</span> = <span class="text-amber-400 font-bold">0.4</span></div>
+                  <div>μ<span class="text-violet-400">Padat</span>(7) = <span class="text-slate-300 font-bold">0</span></div>
+                </div>
+              </div>
+
+              <!-- Utara -->
+              <div class="space-y-1">
+                <span class="text-slate-300 font-bold text-[11px]">• Variabel Utara (4):</span>
+                <div class="bg-slate-950/40 border border-gray-850 p-2 rounded-lg space-y-1 text-[10px] leading-relaxed text-slate-400">
+                  <div>μ<span class="text-cyan-400">Sedikit</span>(4) = <span class="text-cyan-400 font-bold">1.0</span></div>
+                  <div>μ<span class="text-amber-400">Sedang</span>(4) = <span class="text-slate-300 font-bold">0</span></div>
+                  <div>μ<span class="text-violet-400">Padat</span>(4) = <span class="text-slate-300 font-bold">0</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tahap 2: Inferensi -->
+            <div class="space-y-2">
+              <span class="text-indigo-300 font-bold block border-b border-gray-850 pb-1 text-[11px]">TAHAP II: EVALUASI INFERENSI (ATURAN AKTIF)</span>
+              <p class="text-[10px] text-slate-400">
+                Mencari nilai kekuatan api (&alpha;-cut) untuk setiap rule yang terpicu menggunakan operator MIN:
+              </p>
+              <div class="bg-slate-950/40 border border-gray-850 p-2.5 rounded-lg space-y-2 text-[10px] text-slate-400">
+                <div>
+                  <strong class="text-violet-300">Rule 1:</strong> IF Barat Padat AND Timur Sedikit AND Utara Sedikit THEN Hijau = 50s<br>
+                  <span class="font-mono text-slate-500">&alpha;₁ = min(μPadat(13), μSedikit(7), μSedikit(4)) = min(0.6, 0.6, 1.0) =</span> <strong class="text-white">0.6</strong>
+                </div>
+                <hr class="border-gray-850">
+                <div>
+                  <strong class="text-violet-300">Rule 4:</strong> IF Barat Padat AND Timur Sedang AND Utara Sedikit THEN Hijau = 50s<br>
+                  <span class="font-mono text-slate-500">&alpha;₂ = min(μPadat(13), μSedang(7), μSedikit(4)) = min(0.6, 0.4, 1.0) =</span> <strong class="text-white">0.4</strong>
+                </div>
+                <hr class="border-gray-850">
+                <div>
+                  <strong class="text-amber-300">Rule 10:</strong> IF Barat Sedang AND Timur Sedikit AND Utara Sedikit THEN Hijau = 30s<br>
+                  <span class="font-mono text-slate-500">&alpha;₃ = min(μSedang(13), μSedikit(7), μSedikit(4)) = min(0.4, 0.6, 1.0) =</span> <strong class="text-white">0.4</strong>
+                </div>
+                <hr class="border-gray-850">
+                <div>
+                  <strong class="text-amber-300">Rule 13:</strong> IF Barat Sedang AND Timur Sedang AND Utara Sedikit THEN Hijau = 30s<br>
+                  <span class="font-mono text-slate-500">&alpha;₄ = min(μSedang(13), μSedang(7), μSedikit(4)) = min(0.4, 0.4, 1.0) =</span> <strong class="text-white">0.4</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tahap 3: Defuzzifikasi -->
+            <div class="space-y-2">
+              <span class="text-indigo-300 font-bold block border-b border-gray-850 pb-1 text-[11px]">TAHAP III: DEFUZZIFIKASI CENTROID (WEIGHTED AVERAGE)</span>
+              <div class="bg-slate-950/40 border border-gray-850 p-2.5 rounded-lg space-y-2 text-[10px] text-slate-400">
+                <div class="flex items-center gap-1.5 font-bold text-slate-300">
+                  <span>Persamaan Centroid Rata-rata Terbobot:</span>
+                </div>
+                <div class="font-sans text-center bg-slate-950/80 py-2 px-3 rounded border border-slate-900 text-slate-300 text-xs">
+                  Z = &Sigma;(&alpha;<sub>i</sub> * z<sub>i</sub>) / &Sigma;&alpha;<sub>i</sub>
+                </div>
+                <div>
+                  <span class="font-bold text-slate-300">Jumlah Terbobot (Pembilang):</span><br>
+                  <span class="font-mono text-slate-500">(&alpha;₁×50) + (&alpha;₂×50) + (&alpha;₃×30) + (&alpha;₄×30)</span><br>
+                  <span class="font-mono text-slate-500">= (0.6×50) + (0.4×50) + (0.4×30) + (0.4×30)</span><br>
+                  <span class="font-mono text-slate-500">= 30 + 20 + 12 + 12 =</span> <strong class="text-white">74</strong>
+                </div>
+                <div>
+                  <span class="font-bold text-slate-300">Total Derajat Keanggotaan (Penyebut):</span><br>
+                  <span class="font-mono text-slate-500">= 0.6 + 0.4 + 0.4 + 0.4 =</span> <strong class="text-white">1.8</strong>
+                </div>
+                <hr class="border-gray-850">
+                <div>
+                  <span class="font-bold text-cyan-400">Hasil Defuzzifikasi Riil:</span><br>
+                  Z = 74 / 1.8 = <strong class="text-cyan-400 font-mono text-xs">41.11 Detik</strong>
+                </div>
+                <div>
+                  <span class="font-bold text-green-400">Pembulatan Integer (C++ / ESP32):</span><br>
+                  Z<sub>final</sub> = <code class="text-green-400 font-bold bg-green-950/30 border border-green-900/30 px-1.5 py-0.5 rounded">41 Detik</code>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer of Digital Twin System -->
+  <footer class="border-t border-gray-800 bg-cyberCard/60 py-4 px-4 text-center mt-auto">
+      <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div>
+          <span>Digital Twin Terintegrasi MQTT | Sandbox Protokol Standar MQTT</span>
+        </div>
+        <div class="font-mono">
+          <span>Klaster Server Simulasi: Aktif</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Configuration Modal (MQTT Settings Dialog) -->
+    <div id="mqttSettingModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-300">
+      <div class="bg-cyberCard border border-gray-700 rounded-xl w-full max-w-sm overflow-hidden shadow-2xl relative">
+        <div class="bg-gray-850 px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+          <h3 class="font-bold text-sm text-slate-200 flex items-center gap-2">
+            <i data-lucide="rss" class="w-4 h-4 text-neonBlue"></i>
+            <span>Pengaturan Broker Koneksi MQTT</span>
+          </h3>
+          <button onclick="toggleMqttConfigModal()" class="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="p-4 space-y-4">
+          <!-- Host -->
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Host Broker MQTT</label>
+            <input type="text" id="mqttHostInput" class="w-full bg-slate-950 border border-gray-700/80 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:border-neonBlue focus:outline-none" value="broker.hivemq.com">
+          </div>
+          <!-- Port & Protocol in Grid -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Port</label>
+              <input type="text" id="mqttPortInput" class="w-full bg-slate-950 border border-gray-700/80 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:border-neonBlue focus:outline-none" value="8884">
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Protokol</label>
+              <select id="mqttProtocolInput" class="w-full bg-slate-950 border border-gray-700/80 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:border-neonBlue focus:outline-none">
+                <option value="wss" selected>wss:// (Aman)</option>
+                <option value="ws">ws:// (Tidak Aman)</option>
+              </select>
+            </div>
+          </div>
+          <!-- Client ID -->
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Path WebSocket</label>
+            <input type="text" id="mqttPathInput" class="w-full bg-slate-950 border border-gray-700/80 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:border-neonBlue focus:outline-none" value="/mqtt">
+          </div>
+          <div class="bg-slate-950 p-2.5 rounded text-[10px] text-slate-400 border border-gray-800">
+            * Catatan: Proteksi Mixed-Content pada browser memblokir koneksi WS tanpa enkripsi (ws://) di bawah HTTPS. Gunakan koneksi WSS aman pada port 8884.
+          </div>
+        </div>
+        <div class="bg-gray-850 p-3 px-4 border-t border-gray-800 flex justify-end gap-2">
+          <button onclick="toggleMqttConfigModal()" class="bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-medium px-4 py-1.5 rounded transition">
+            Batal
+          </button>
+          <button onclick="applyMqttConfigChange()" class="bg-neonBlue hover:bg-cyan-500 text-xs text-slate-900 font-bold px-4 py-1.5 rounded transition">
+            Hubungkan Ulang
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Emergency Vehicle Warning Popup Modal (Sleek Floating Notification Card) -->
+    <div id="emergencyWarningModal" class="fixed top-20 md:top-24 left-1/2 -translate-x-1/2 z-50 bg-slate-950/95 border-2 border-red-500 rounded-xl px-4 py-2.5 shadow-[0_0_25px_rgba(239,68,68,0.5)] flex items-center gap-3 transition-all duration-300 ease-out opacity-0 pointer-events-none max-w-sm w-fit select-none">
+      <!-- Pulsing Indicator -->
+      <span class="relative flex h-2.5 w-2.5 shrink-0">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]"></span>
+      </span>
+      
+      <!-- Text Description -->
+      <div class="flex flex-col select-none whitespace-nowrap leading-tight">
+        <span class="text-[10px] font-bold font-mono tracking-wider text-red-400 uppercase flex items-center gap-1">
+          <span>🚨</span> STATUS DARURAT
+        </span>
+        <span id="emergencyLaneName" class="text-xs font-semibold font-mono text-white tracking-wider uppercase">JALUR BARAT</span>
+      </div>
+
+      <!-- Divider -->
+      <span class="h-6 w-[1px] bg-red-500/30"></span>
+
+      <!-- Compact Action Button -->
+      <button onclick="triggerEmergencyResetHandler()" class="bg-red-600 hover:bg-red-500 text-[10px] font-mono font-black text-white px-3 py-1.5 rounded-lg border border-red-400/30 shadow-md transition-all active:scale-95 cursor-pointer selection-none">
+        RESET NORMAL
+      </button>
+    </div>
+
+    <!-- Core Dynamic Digital Twin Script Code -->
+    <script>
+      // Current system runtime telemetry variables
+      let telemetry = {
+        barat: { count: 0, green: 0 },
+        timur: { count: 0, green: 0 },
+        utsel: { count: 0, green: 0 },
+        phase: 'INIT_STATE'
+      };
+
+      let activeEmergency = 'NONE'; // 'NONE', 'BARAT', 'TIMUR', 'UTSEL'
+
+      // Integrated Traffic Light countdown tracking states
+      let countdownState = {
+        activePhase: 'INIT_STATE',
+        remainingSeconds: 0
+      };
+
+      // Chart.js sample queues (latest 20 logs)
+      let sampleQueueLimit = 20;
+      let chartHistory = {
+        timestamps: [],
+        baratCount: [],
+        timurCount: [],
+        utselCount: [],
+        baratGreen: [],
+        timurGreen: [],
+        utselGreen: []
+      };
+
+      // Charts handles
+      let vehicleChartInstance = null;
+      let durationChartInstance = null;
+
+      // MQTT Client Reference
+      let mqttClient = null;
+
+      // Simulation engine settings
+      let simulationActive = false;
+      let simMqttClient = null; // Separate client used to publish messages to broker
+      let simIntervalId = null;
+      let simTimer = 0;
+      let simStateTimer = 0;
+
+      // Real-time Poisson-process queue accumulators
+      let simBaratQueue = 8;
+      let simTimurQueue = 6;
+      let simUtselQueue = 5;
+
+      // Poisson random number generator (Knuth algorithm)
+      function getPoissonRandom(lambda) {
+        if (lambda <= 0) return 0;
+        let L = Math.exp(-lambda);
+        let k = 0;
+        let p = 1.0;
+        do {
+          k++;
+          p *= Math.random();
+        } while (p > L && k < 30);
+        return k - 1;
+      }
+      
+      // Auto-configure secure MQTT WebSocket connection defaults depending on HTTPS context
+      const isHttps = window.location.protocol === 'https:';
+      document.getElementById('mqttProtocolInput').value = isHttps ? 'wss' : 'ws';
+      document.getElementById('mqttPortInput').value = isHttps ? '8884' : '8000';
+
+      // -------------------------------------------------------------
+      // 1. MQTT Connection Lifecycle Manager
+      // -------------------------------------------------------------
+      function initializeMqtt() {
+        const protocol = document.getElementById('mqttProtocolInput').value;
+        const host = document.getElementById('mqttHostInput').value;
+        const port = document.getElementById('mqttPortInput').value;
+        const path = document.getElementById('mqttPathInput').value;
+        const clientId = 'smart_twin_user_' + Math.random().toString(16).substring(2, 10);
+
+        setMqttStatus('reconnecting', 'Menghubungkan...');
+
+        if (mqttClient) {
+          try {
+            mqttClient.end();
+          } catch(e) {
+            console.error('Error shutting down active client:', e);
+          }
+        }
+
+        const brokerUrl = `${protocol}://${host}:${port}${path}`;
+        console.log(`Connecting Digital Twin to Broker: ${brokerUrl}`);
+
+        const options = {
+          clientId: clientId,
+          keepalive: 60,
+          clean: true,
+          reconnectPeriod: 5000,
+          connectTimeout: 30000,
+          rejectUnauthorized: false
+        };
+
+        try {
+          mqttClient = mqtt.connect(brokerUrl, options);
+
+          mqttClient.on('connect', () => {
+            console.log('Digital Twin MQTT client Connected successfully to Broker!');
+            setMqttStatus('connected', 'Tersambung');
+            
+            // Subscribe to all seventeen (17) traffic topics including emergency
+            const topics = [
+              'fuzzytraffic/phase',
+              'fuzzytraffic/barat/count',
+              'fuzzytraffic/timur/count',
+              'fuzzytraffic/utsel/count',
+              'fuzzytraffic/barat/status',
+              'fuzzytraffic/timur/status',
+              'fuzzytraffic/utsel/status',
+              'fuzzytraffic/barat/green',
+              'fuzzytraffic/timur/green',
+              'fuzzytraffic/utsel/green',
+              'fuzzytraffic/barat/crisp',
+              'fuzzytraffic/timur/crisp',
+              'fuzzytraffic/utsel/crisp',
+              'fuzzytraffic/barat/countdown',
+              'fuzzytraffic/timur/countdown',
+              'fuzzytraffic/utsel/countdown',
+              'fuzzytraffic/emergency'
+            ];
+            
+            topics.forEach(topic => {
+              mqttClient.subscribe(topic, (err) => {
+                if (!err) {
+                  console.log(`Subscribed to topic: ${topic}`);
+                } else {
+                  console.error(`Subscription failed for topic: ${topic}`, err);
+                }
+              });
+            });
+          });
+
+          mqttClient.on('message', (topic, payload) => {
+            const rawMessage = payload.toString().trim();
+            console.log(`MQTT Received [${topic}]: ${rawMessage}`);
+            processMqttPayload(topic, rawMessage);
+          });
+
+          mqttClient.on('close', () => {
+            console.warn('MQTT connection closed.');
+            setMqttStatus('disconnected', 'Terputus');
+          });
+
+          mqttClient.on('error', (err) => {
+            console.error('MQTT connection error occurred:', err);
+            setMqttStatus('disconnected', 'Error');
+          });
+
+        } catch (err) {
+          console.error('Exception on MQTT setup:', err);
+          setMqttStatus('disconnected', 'Gagal Setup');
+        }
+      }
+
+      function setMqttStatus(state, label) {
+        const badge = document.getElementById('mqttStatusBadge');
+        badge.className = 'px-2 py-0.5 rounded-md font-mono font-medium flex items-center gap-1';
+        
+        let indicatorClass = 'h-1.5 w-1.5 rounded-full';
+        
+        if (state === 'connected') {
+          badge.classList.add('text-neonEmerald', 'bg-emerald-950/40', 'border', 'border-emerald-900/50');
+          indicatorClass += ' bg-neonEmerald shadow-[0_0_8px_#05FFC4]';
+        } else if (state === 'reconnecting') {
+          badge.classList.add('text-neonAmber', 'bg-amber-950/40', 'border', 'border-amber-900/50');
+          indicatorClass += ' bg-neonAmber animate-pulse';
+        } else {
+          badge.classList.add('text-neonRed', 'bg-red-950/40', 'border', 'border-red-900/50');
+          indicatorClass += ' bg-neonRed';
+        }
+
+        badge.innerHTML = `<span class="${indicatorClass}"></span> ${label}`;
+      }
+
+      // -------------------------------------------------------------
+      // 2. MQTT Feed Parser and Processor
+      // -------------------------------------------------------------
+      function processMqttPayload(topic, payload) {
+        let numericVal = Number(payload);
+        let updated = false;
+
+        if (topic === 'fuzzytraffic/barat/count') {
+          telemetry.barat.count = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-barat-count').textContent = telemetry.barat.count;
+          document.getElementById('baratCountVisual').textContent = telemetry.barat.count;
+          updated = true;
+        } else if (topic === 'fuzzytraffic/timur/count') {
+          telemetry.timur.count = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-timur-count').textContent = telemetry.timur.count;
+          document.getElementById('timurCountVisual').textContent = telemetry.timur.count;
+          updated = true;
+        } else if (topic === 'fuzzytraffic/utsel/count') {
+          telemetry.utsel.count = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-utsel-count').textContent = telemetry.utsel.count;
+          // Set both Utara and Selatan counts on map as UTSEL runs them in sync
+          document.getElementById('utaraCountVisual').textContent = telemetry.utsel.count;
+          document.getElementById('selatanCountVisual').textContent = telemetry.utsel.count;
+          updated = true;
+        } else if (topic === 'fuzzytraffic/barat/green') {
+          telemetry.barat.green = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-barat-green').textContent = telemetry.barat.green;
+          updated = true;
+          updateVisualCountdownLabels();
+        } else if (topic === 'fuzzytraffic/timur/green') {
+          telemetry.timur.green = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-timur-green').textContent = telemetry.timur.green;
+          updated = true;
+          updateVisualCountdownLabels();
+        } else if (topic === 'fuzzytraffic/utsel/green') {
+          telemetry.utsel.green = isNaN(numericVal) ? 0 : Math.round(numericVal);
+          document.getElementById('metric-utsel-green').textContent = telemetry.utsel.green;
+          updated = true;
+          updateVisualCountdownLabels();
+        } else if (topic === 'fuzzytraffic/barat/status') {
+          const el = document.getElementById('metric-barat-status');
+          if (el) {
+            el.textContent = payload;
+            el.className = "text-sm font-bold font-mono uppercase " + (payload === 'SEPI' ? 'text-cyan-400' : (payload === 'SEDANG' ? 'text-amber-400' : 'text-red-400'));
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/timur/status') {
+          const el = document.getElementById('metric-timur-status');
+          if (el) {
+            el.textContent = payload;
+            el.className = "text-sm font-bold font-mono uppercase " + (payload === 'SEPI' ? 'text-cyan-400' : (payload === 'SEDANG' ? 'text-amber-400' : 'text-red-400'));
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/utsel/status') {
+          const el = document.getElementById('metric-utsel-status');
+          if (el) {
+            el.textContent = payload;
+            el.className = "text-sm font-bold font-mono uppercase " + (payload === 'SEPI' ? 'text-cyan-400' : (payload === 'SEDANG' ? 'text-amber-400' : 'text-red-400'));
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/barat/crisp') {
+          const el = document.getElementById('metric-barat-crisp');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          updated = true;
+        } else if (topic === 'fuzzytraffic/timur/crisp') {
+          const el = document.getElementById('metric-timur-crisp');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          updated = true;
+        } else if (topic === 'fuzzytraffic/utsel/crisp') {
+          const el = document.getElementById('metric-utsel-crisp');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          updated = true;
+        } else if (topic === 'fuzzytraffic/barat/countdown') {
+          const el = document.getElementById('metric-barat-countdown');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          if (!simulationActive) {
+            const countVal = isNaN(numericVal) ? 0 : Math.round(numericVal);
+            const isRed = document.getElementById('light-barat-red').className.includes('bg-red-500');
+            const isYel = document.getElementById('light-barat-yellow').className.includes('bg-amber-400');
+            const isGrn = document.getElementById('light-barat-green').className.includes('bg-emerald-500');
+            updateCountdownVisual('barat', countVal, isRed, isYel, isGrn);
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/timur/countdown') {
+          const el = document.getElementById('metric-timur-countdown');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          if (!simulationActive) {
+            const countVal = isNaN(numericVal) ? 0 : Math.round(numericVal);
+            const isRed = document.getElementById('light-timur-red').className.includes('bg-red-500');
+            const isYel = document.getElementById('light-timur-yellow').className.includes('bg-amber-400');
+            const isGrn = document.getElementById('light-timur-green').className.includes('bg-emerald-500');
+            updateCountdownVisual('timur', countVal, isRed, isYel, isGrn);
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/utsel/countdown') {
+          const el = document.getElementById('metric-utsel-countdown');
+          if (el) el.textContent = isNaN(numericVal) ? payload : Math.round(numericVal);
+          if (!simulationActive) {
+            const countVal = isNaN(numericVal) ? 0 : Math.round(numericVal);
+            const uRed = document.getElementById('light-utara-red').className.includes('bg-red-500');
+            const uYel = document.getElementById('light-utara-yellow').className.includes('bg-amber-400');
+            const uGrn = document.getElementById('light-utara-green').className.includes('bg-emerald-500');
+            updateCountdownVisual('utara', countVal, uRed, uYel, uGrn);
+
+            const sRed = document.getElementById('light-selatan-red').className.includes('bg-red-500');
+            const sYel = document.getElementById('light-selatan-yellow').className.includes('bg-amber-400');
+            const sGrn = document.getElementById('light-selatan-green').className.includes('bg-emerald-500');
+            updateCountdownVisual('selatan', countVal, sRed, sYel, sGrn);
+          }
+          updated = true;
+        } else if (topic === 'fuzzytraffic/emergency') {
+          const upperVal = payload.toUpperCase().trim();
+          if (['NONE', 'BARAT', 'TIMUR', 'UTSEL'].includes(upperVal)) {
+            activeEmergency = upperVal;
+            updateEmergencyUIBehavior();
+            updated = true;
+          }
+        } else if (topic === 'fuzzytraffic/phase') {
+          const upperPayload = payload.toUpperCase();
+          if (['BARAT_GREEN', 'BARAT_YELLOW', 'TIMUR_GREEN', 'TIMUR_YELLOW', 'UTSEL_GREEN', 'UTSEL_YELLOW'].includes(upperPayload)) {
+            const hasChanged = telemetry.phase !== upperPayload;
+            telemetry.phase = upperPayload;
+            applyIntersectionState(upperPayload);
+            updated = true;
+            
+            // Sync current phase labels
+            const cpLabel = document.getElementById('currentPhaseLabel');
+            if (cpLabel) cpLabel.textContent = upperPayload;
+            
+            const cpName = document.getElementById('currentPhaseName');
+            if (cpName) cpName.textContent = upperPayload;
+            
+            // Adjust phase status glow pill colors
+            const statusIndicator = document.getElementById('phaseSymbolIndicator');
+            if (statusIndicator) {
+              statusIndicator.className = 'h-6 w-6 rounded-full transition-all duration-300';
+              if (upperPayload.includes('GREEN')) {
+                statusIndicator.classList.add('bg-neonEmerald', 'glow-green');
+                if (cpName) cpName.className = 'text-2xl md:text-3xl font-black font-mono tracking-tight text-neonEmerald animate-pulse';
+              } else if (upperPayload.includes('YELLOW')) {
+                statusIndicator.classList.add('bg-neonAmber', 'glow-yellow');
+                if (cpName) cpName.className = 'text-2xl md:text-3xl font-black font-mono tracking-tight text-neonAmber';
+              } else {
+                statusIndicator.classList.add('bg-neonRed', 'glow-red');
+                if (cpName) cpName.className = 'text-2xl md:text-3xl font-black font-mono tracking-tight text-neonRed';
+              }
+            }
+
+            // Sync countdown timers if phase changed
+            if (hasChanged) {
+              const duration = getPhaseDuration(upperPayload);
+              countdownState.activePhase = upperPayload;
+              countdownState.remainingSeconds = duration;
+              updateVisualCountdownLabels();
+            }
+          }
+        }
+
+        if (updated) {
+          // Update Sync timestamp block
+          const now = new Date();
+          const timestampStr = now.toLocaleTimeString('en-GB') + '.' + String(now.getMilliseconds()).padStart(3, '0');
+          document.getElementById('lastUpdatedTime').textContent = timestampStr;
+
+          // Push new metrics snapshot to Chart databases
+          pushToChartHistory(timestampStr);
+        }
+      }
+
+      // -------------------------------------------------------------
+      // 3. Traffic Lights Bulb Manipulation logic
+      // -------------------------------------------------------------
+      function applyIntersectionState(phase) {
+        // Build base arrays for bulbs in directions
+        // Defaults: Rest light modules represent deep, disabled darkness (RED)
+        const defaults = { red: true, yellow: false, green: false };
+        const activeGreen = { red: false, yellow: false, green: true };
+        const activeYellow = { red: false, yellow: true, green: false };
+
+        let utara = { ...defaults };
+        let selatan = { ...defaults };
+        let barat = { ...defaults };
+        let timur = { ...defaults };
+
+        // Force override structure if emergency is active
+        if (activeEmergency !== 'NONE') {
+          if (activeEmergency === 'BARAT') {
+            barat = { ...activeGreen };
+          } else if (activeEmergency === 'TIMUR') {
+            timur = { ...activeGreen };
+          } else if (activeEmergency === 'UTSEL') {
+            utara = { ...activeGreen };
+            selatan = { ...activeGreen };
+          }
+        } else {
+          // Enable custom phase structures
+          switch (phase) {
+            case 'BARAT_GREEN':
+              barat = { ...activeGreen };
+              break;
+            case 'BARAT_YELLOW':
+              barat = { ...activeYellow };
+              break;
+            case 'TIMUR_GREEN':
+              timur = { ...activeGreen };
+              break;
+            case 'TIMUR_YELLOW':
+              timur = { ...activeYellow };
+              break;
+            case 'UTSEL_GREEN':
+              utara = { ...activeGreen };
+              selatan = { ...activeGreen };
+              break;
+            case 'UTSEL_YELLOW':
+              utara = { ...activeYellow };
+              selatan = { ...activeYellow };
+              break;
+          }
+        }
+
+        // Set bulbs in DOM UI
+        setLightBulbs('utara', utara);
+        setLightBulbs('selatan', selatan);
+        setLightBulbs('barat', barat);
+        setLightBulbs('timur', timur);
+
+        // Manage lane indicators (green flashing traffic lights flow guide overlays)
+        const westArrow = document.getElementById('flow-arrow-barat');
+        const eastArrow = document.getElementById('flow-arrow-timur');
+        const utselArrows = document.getElementById('flow-arrow-utsel');
+
+        let showWestArrow = phase === 'BARAT_GREEN';
+        let showEastArrow = phase === 'TIMUR_GREEN';
+        let showUtselArrow = phase === 'UTSEL_GREEN';
+
+        if (activeEmergency === 'BARAT') {
+          showWestArrow = true; showEastArrow = false; showUtselArrow = false;
+        } else if (activeEmergency === 'TIMUR') {
+          showWestArrow = false; showEastArrow = true; showUtselArrow = false;
+        } else if (activeEmergency === 'UTSEL') {
+          showWestArrow = false; showEastArrow = false; showUtselArrow = true;
+        }
+
+        westArrow.style.opacity = showWestArrow ? '1' : '0';
+        eastArrow.style.opacity = showEastArrow ? '1' : '0';
+        utselArrows.style.opacity = showUtselArrow ? '1' : '0';
+      }
+
+      function setLightBulbs(direction, state) {
+        const redBulb = document.getElementById(`light-${direction}-red`);
+         const yellowBulb = document.getElementById(`light-${direction}-yellow`);
+         const greenBulb = document.getElementById(`light-${direction}-green`);
+
+         if (!redBulb || !yellowBulb || !greenBulb) return;
+
+         // Apply Red bulb styles
+         if (state.red) {
+           redBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-red-500 glow-red border border-red-300";
+         } else {
+           redBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-red-950/70 border border-red-900/40 text-red-950";
+         }
+
+         // Apply Yellow bulb styles
+         if (state.yellow) {
+           yellowBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-amber-400 glow-yellow border border-amber-200";
+         } else {
+           yellowBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-yellow-950/70 border border-yellow-900/40 text-yellow-950";
+         }
+
+         // Apply Green bulb styles
+         if (state.green) {
+           greenBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-emerald-500 glow-green border border-emerald-300";
+         } else {
+           greenBulb.className = "w-4 h-4 md:w-5 md:h-5 rounded-full bg-emerald-950/70 border border-emerald-900/40 text-emerald-950";
+         }
+       }
+
+       // -------------------------------------------------------------
+       // 3.5 Unified Dynamic Traffic Light Countdown Engines
+       // -------------------------------------------------------------
+       function getPhaseDuration(phase) {
+         if (phase === 'BARAT_GREEN') return telemetry.barat.green || 12;
+         if (phase === 'TIMUR_GREEN') return telemetry.timur.green || 12;
+         if (phase === 'UTSEL_GREEN') return telemetry.utsel.green || 15;
+         if (phase.includes('YELLOW')) return 3;
+         return 15;
+       }
+
+       function updateCountdownVisual(dir, seconds, isRed, isYellow, isGreen) {
+         const el = document.getElementById(`countdown-${dir}`);
+         if (!el) return;
+
+         // Override if emergency is active
+         if (activeEmergency !== 'NONE') {
+           const isEmgDir = (activeEmergency === 'BARAT' && dir === 'barat') ||
+                            (activeEmergency === 'TIMUR' && dir === 'timur') ||
+                            (activeEmergency === 'UTSEL' && (dir === 'utara' || dir === 'selatan'));
+                            
+           if (isEmgDir) {
+             el.textContent = '🚨';
+             el.className = "bg-red-950/80 text-[11px] md:text-[13px] font-mono font-bold border-2 border-red-500 rounded px-1.5 py-0.5 min-w-[28px] text-center text-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6),inset_0_0_6px_rgba(239,68,68,0.4)] bg-[#120101] animate-pulse";
+             return;
+           } else {
+             el.textContent = '--';
+             el.className = "bg-black text-[10px] md:text-[12px] font-mono font-bold border rounded px-1.5 py-0.5 min-w-[24px] text-center text-red-950/40 border-red-950/20 bg-[#040000]";
+             return;
+           }
+         }
+
+         // Pad to 2 digits, or show standard placeholder if neutral
+         const formattedSec = seconds >= 0 ? String(Math.round(seconds)).padStart(2, '0') : '--';
+         el.textContent = formattedSec;
+
+         // Solid responsive tailwind CSS styles to paint realistic amber/green/red LED screens
+         el.className = "bg-black text-[10px] md:text-[12px] font-mono font-bold border rounded px-1.5 py-0.5 min-w-[24px] text-center transition-all duration-300 ";
+         if (isRed) {
+           el.className += "text-red-500 border-red-950 shadow-[0_0_4px_rgba(239,68,68,0.4),inset_0_0_6px_rgba(239,68,68,0.25)] bg-[#0c0202]";
+         } else if (isYellow) {
+           el.className += "text-amber-400 border-amber-950 shadow-[0_0_4px_rgba(245,158,11,0.4),inset_0_0_6px_rgba(245,158,11,0.25)] bg-[#0d0701]";
+         } else if (isGreen) {
+           el.className += "text-emerald-400 border-emerald-950 shadow-[0_0_4px_rgba(16,185,129,0.4),inset_0_0_6px_rgba(16,185,129,0.25)] bg-[#020d04]";
+         } else {
+           el.className += "text-slate-600 border-slate-800 bg-black";
+         }
+       }
+
+       function updateVisualCountdownLabels() {
+         const phase = countdownState.activePhase;
+         const rem = countdownState.remainingSeconds;
+
+         // Retrieve current fuzzy green durations
+         const D_barat = telemetry.barat.green || 12;
+         const D_timur = telemetry.timur.green || 12;
+         const D_utsel = telemetry.utsel.green || 15;
+         const D_yellow = 3;
+
+         let baratSec = 0, timurSec = 0, utaraSec = 0, selatanSec = 0;
+         let bRed = true, bYel = false, bGrn = false;
+         let tRed = true, tYel = false, tGrn = false;
+         let uRed = true, uYel = false, uGrn = false;
+         let sRed = true, sYel = false, sGrn = false;
+
+         if (phase === 'BARAT_GREEN') {
+           baratSec = rem;
+           bRed = false; bYel = false; bGrn = true;
+
+           timurSec = rem + D_yellow;
+           utaraSec = rem + D_yellow + D_timur + D_yellow;
+           selatanSec = rem + D_yellow + D_timur + D_yellow;
+         } 
+         else if (phase === 'BARAT_YELLOW') {
+           baratSec = rem;
+           bRed = false; bYel = true; bGrn = false;
+
+           timurSec = rem;
+           utaraSec = rem + D_timur + D_yellow;
+           selatanSec = rem + D_timur + D_yellow;
+         } 
+         else if (phase === 'TIMUR_GREEN') {
+           timurSec = rem;
+           tRed = false; tYel = false; tGrn = true;
+
+           utaraSec = rem + D_yellow;
+           selatanSec = rem + D_yellow;
+           baratSec = rem + D_yellow + D_utsel + D_yellow;
+         } 
+         else if (phase === 'TIMUR_YELLOW') {
+           timurSec = rem;
+           tRed = false; tYel = true; tGrn = false;
+
+           utaraSec = rem;
+           selatanSec = rem;
+           baratSec = rem + D_utsel + D_yellow;
+         } 
+         else if (phase === 'UTSEL_GREEN') {
+           utaraSec = rem;
+           selatanSec = rem;
+           uRed = false; uYel = false; uGrn = true;
+           sRed = false; sYel = false; sGrn = true;
+
+           baratSec = rem + D_yellow;
+           timurSec = rem + D_yellow + D_barat + D_yellow;
+         } 
+         else if (phase === 'UTSEL_YELLOW') {
+           utaraSec = rem;
+           selatanSec = rem;
+           uRed = false; uYel = true; uGrn = false;
+           sRed = false; sYel = true; sGrn = false;
+
+           baratSec = rem;
+           timurSec = rem + D_barat + D_yellow;
+         } 
+         else {
+           updateCountdownVisual('barat', -1, true, false, false);
+           updateCountdownVisual('timur', -1, true, false, false);
+           updateCountdownVisual('utara', -1, true, false, false);
+           updateCountdownVisual('selatan', -1, true, false, false);
+           return;
+         }
+
+         updateCountdownVisual('barat', baratSec, bRed, bYel, bGrn);
+         updateCountdownVisual('timur', timurSec, tRed, tYel, tGrn);
+         updateCountdownVisual('utara', utaraSec, uRed, uYel, uGrn);
+         updateCountdownVisual('selatan', selatanSec, sRed, sYel, sGrn);
+
+         // Update metrics on the layout dashboard cards
+         const elB = document.getElementById('metric-barat-countdown');
+         if (elB) elB.textContent = Math.round(baratSec);
+         const elT = document.getElementById('metric-timur-countdown');
+         if (elT) elT.textContent = Math.round(timurSec);
+         const elU = document.getElementById('metric-utsel-countdown');
+         if (elU) elU.textContent = Math.round(utaraSec);
+
+         // Save to countdownState for sim publishing
+         countdownState.barat = Math.round(baratSec);
+         countdownState.timur = Math.round(timurSec);
+         countdownState.utsel = Math.round(utaraSec);
+       }
+
+      // -------------------------------------------------------------
+      // 4. Charting Engines (Chart.js Implementations)
+      // -------------------------------------------------------------
+      function initializeCharts() {
+        const fontConfig = {
+          family: 'Inter, sans-serif',
+          size: 10
+        };
+
+        const chartGridConfig = {
+          color: 'rgba(55, 65, 81, 0.25)',
+          drawBorder: false
+        };
+
+        // Configuration 1: Vehicle Counts Line Graph
+        const vehicleCtx = document.getElementById('vehicleCountChart').getContext('2d');
+        vehicleChartInstance = new Chart(vehicleCtx, {
+          type: 'line',
+          data: {
+            labels: chartHistory.timestamps,
+            datasets: [
+              {
+                label: 'Kepadatan Barat',
+                data: chartHistory.baratCount,
+                borderColor: '#00D8FF',
+                backgroundColor: 'rgba(0, 216, 255, 0.05)',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.35,
+                fill: true
+              },
+              {
+                label: 'Kepadatan Timur',
+                data: chartHistory.timurCount,
+                borderColor: '#FFB800',
+                backgroundColor: 'rgba(255, 184, 0, 0.05)',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.35,
+                fill: true
+              },
+              {
+                label: 'Kepadatan Utara-Selatan',
+                data: chartHistory.utselCount,
+                borderColor: '#A78BFA',
+                backgroundColor: 'rgba(167, 139, 250, 0.05)',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.35,
+                fill: true
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: { color: '#94a3b8', font: fontConfig, boxWidth: 8, usePointStyle: true }
+              },
+              tooltip: {
+                backgroundColor: '#111827',
+                borderColor: '#374151',
+                borderWidth: 1,
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                bodyFont: fontConfig,
+                titleFont: fontConfig
+              }
+            },
+            scales: {
+              x: {
+                grid: chartGridConfig,
+                ticks: { color: '#64748b', font: fontConfig }
+              },
+              y: {
+                min: 0,
+                suggestedMax: 40,
+                grid: chartGridConfig,
+                ticks: { color: '#64748b', font: fontConfig }
+              }
+            }
+          }
+        });
+
+        // Configuration 2: Duration Profiles Bar Graph
+        const durationCtx = document.getElementById('greenDurationChart').getContext('2d');
+        durationChartInstance = new Chart(durationCtx, {
+          type: 'bar',
+          data: {
+            labels: chartHistory.timestamps,
+            datasets: [
+              {
+                label: 'Alokasi Hijau Barat',
+                data: chartHistory.baratGreen,
+                backgroundColor: 'rgba(0, 216, 255, 0.85)',
+                borderColor: '#00D8FF',
+                borderWidth: 0,
+                borderRadius: 4
+              },
+              {
+                label: 'Alokasi Hijau Timur',
+                data: chartHistory.timurGreen,
+                backgroundColor: 'rgba(255, 184, 0, 0.85)',
+                borderColor: '#FFB800',
+                borderWidth: 0,
+                borderRadius: 4
+              },
+              {
+                label: 'Alokasi Hijau Utara-Selatan',
+                data: chartHistory.utselGreen,
+                backgroundColor: 'rgba(167, 139, 250, 0.85)',
+                borderColor: '#A78BFA',
+                borderWidth: 0,
+                borderRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: { color: '#94a3b8', font: fontConfig, boxWidth: 8, usePointStyle: true }
+              },
+              tooltip: {
+                backgroundColor: '#111827',
+                borderColor: '#374151',
+                borderWidth: 1,
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                bodyFont: fontConfig,
+                titleFont: fontConfig
+              }
+            },
+            scales: {
+              x: {
+                grid: chartGridConfig,
+                ticks: { color: '#64748b', font: fontConfig }
+              },
+              y: {
+                min: 0,
+                suggestedMax: 30,
+                grid: chartGridConfig,
+                ticks: { color: '#64748b', font: fontConfig }
+              }
+            }
+          }
+        });
+      }
+
+      function pushToChartHistory(timestamp) {
+        // Prevent duplicate updates within fractions of a second to keep graphs completely clean
+        if (chartHistory.timestamps.length > 0 && chartHistory.timestamps[chartHistory.timestamps.length - 1] === timestamp) {
+          return;
+        }
+
+        chartHistory.timestamps.push(timestamp);
+        chartHistory.baratCount.push(telemetry.barat.count);
+        chartHistory.timurCount.push(telemetry.timur.count);
+        chartHistory.utselCount.push(telemetry.utsel.count);
+        
+        chartHistory.baratGreen.push(telemetry.barat.green);
+        chartHistory.timurGreen.push(telemetry.timur.green);
+        chartHistory.utselGreen.push(telemetry.utsel.green);
+
+        // Clamp state records to last 20 frames
+        if (chartHistory.timestamps.length > sampleQueueLimit) {
+          chartHistory.timestamps.shift();
+          chartHistory.baratCount.shift();
+          chartHistory.timurCount.shift();
+          chartHistory.utselCount.shift();
+          chartHistory.baratGreen.shift();
+          chartHistory.timurGreen.shift();
+          chartHistory.utselGreen.shift();
+        }
+
+        // Notify graphs to redraw
+        if (vehicleChartInstance && durationChartInstance) {
+          vehicleChartInstance.update('none');
+          durationChartInstance.update('none');
+        }
+      }
+
+      // -------------------------------------------------------------
+      // 5. Native ESP32 simulator controller loop (Fuzzy Logic Rule Solver)
+      // -------------------------------------------------------------
+      function toggleSimulatorState(isChecked) {
+        simulationActive = isChecked;
+        const indicator = document.getElementById('simulatorActiveIndicator');
+        
+        if (isChecked) {
+          indicator.className = 'flex h-2 w-2 rounded-full bg-neonEmerald shadow-[0_0_8px_#05FFC4] animate-pulse';
+          console.log('ESP32 Dual Fuzzy Simulator Loop Started...');
+          startSimulationLoop();
+        } else {
+          indicator.className = 'flex h-2 w-2 rounded-full bg-gray-500';
+          console.log('ESP32 Simulator Loop Stopped.');
+          stopSimulationLoop();
+        }
+      }
+
+      function updateSimCountLabels() {
+        const b = document.getElementById('simBaratCountSlider').value;
+        const t = document.getElementById('simTimurCountSlider').value;
+        const u = document.getElementById('simUtselCountSlider').value;
+
+        if (simulationActive) {
+          document.getElementById('simBaratCountLabel').textContent = `${simBaratQueue} mb (λ: ${b}/m)`;
+          document.getElementById('simTimurCountLabel').textContent = `${simTimurQueue} mb (λ: ${t}/m)`;
+          document.getElementById('simUtselCountLabel').textContent = `${simUtselQueue} mb (λ: ${u}/m)`;
+        } else {
+          document.getElementById('simBaratCountLabel').textContent = `${b} m/mnt`;
+          document.getElementById('simTimurCountLabel').textContent = `${t} m/mnt`;
+          document.getElementById('simUtselCountLabel').textContent = `${u} m/mnt`;
+        }
+      }
+
+      function startSimulationLoop() {
+        // Establish independent simulation connection to MQTT broker to generate virtual traffic loops if checked
+        const protocol = document.getElementById('mqttProtocolInput').value;
+        const host = document.getElementById('mqttHostInput').value;
+        const port = document.getElementById('mqttPortInput').value;
+        const path = document.getElementById('mqttPathInput').value;
+        const brokerUrl = `${protocol}://${host}:${port}${path}`;
+        
+        try {
+          simMqttClient = mqtt.connect(brokerUrl, {
+            clientId: 'smart_twin_sim_' + Math.random().toString(16).substring(2, 6),
+            keepalive: 60,
+            clean: true,
+            rejectUnauthorized: false
+          });
+        } catch(e) {
+          console.warn("Simulator direct MQTT client compilation failed, running offline state injection.");
+        }
+
+        simTimer = 0;
+        simStateTimer = 0;
+
+        // Initialize queue accumulators from current slider values
+        simBaratQueue = parseInt(document.getElementById('simBaratCountSlider').value) || 8;
+        simTimurQueue = parseInt(document.getElementById('simTimurCountSlider').value) || 6;
+        simUtselQueue = parseInt(document.getElementById('simUtselCountSlider').value) || 5;
+
+        // Base smart loop parameters
+        let currentSimPhase = 'UTSEL_GREEN';
+        let currentPhaseDuration = getFuzzyGreenDuration('utsel');
+
+        // Force initialize labels directly to prevent starting delay
+        updateSimCountLabels();
+
+        simIntervalId = setInterval(() => {
+          simTimer++;
+          simStateTimer++;
+
+          // Poisson process arrival calculations (lambda per second = value / 60)
+          const bLambda = parseFloat(document.getElementById('simBaratCountSlider').value) / 60;
+          const tLambda = parseFloat(document.getElementById('simTimurCountSlider').value) / 60;
+          const uLambda = parseFloat(document.getElementById('simUtselCountSlider').value) / 60;
+
+          // Add Poisson-distributed randomly arriving vehicles
+          simBaratQueue += getPoissonRandom(bLambda);
+          simTimurQueue += getPoissonRandom(tLambda);
+          simUtselQueue += getPoissonRandom(uLambda);
+
+          // Constant saturated flow discharging during active GREEN phase
+          if (currentSimPhase === 'BARAT_GREEN' && simBaratQueue > 0) {
+            simBaratQueue = Math.max(0, simBaratQueue - 1);
+          }
+          if (currentSimPhase === 'TIMUR_GREEN' && simTimurQueue > 0) {
+            simTimurQueue = Math.max(0, simTimurQueue - 1);
+          }
+          if (currentSimPhase === 'UTSEL_GREEN' && simUtselQueue > 0) {
+            simUtselQueue = Math.max(0, simUtselQueue - 1);
+          }
+
+          // Force upper and lower queue bounds
+          simBaratQueue = Math.min(60, simBaratQueue);
+          simTimurQueue = Math.min(60, simTimurQueue);
+          simUtselQueue = Math.min(60, simUtselQueue);
+
+          const baratCount = simBaratQueue;
+          const timurCount = simTimurQueue;
+          const utselCount = simUtselQueue;
+
+          // Update UI simulator indicators with new live coordinates
+          updateSimCountLabels();
+
+          // Calculate dynamic durations using rule configurations (simulate ESP32 fuzzy computation)
+          const bDuration = getFuzzyGreenDuration('barat', baratCount);
+          const tDuration = getFuzzyGreenDuration('timur', timurCount);
+          const uDuration = getFuzzyGreenDuration('utsel', utselCount);
+
+          // State Machine Phase Manager (frozen/routed during active emergency)
+          if (activeEmergency !== 'NONE') {
+            currentSimPhase = activeEmergency === 'BARAT' ? 'BARAT_GREEN' : (activeEmergency === 'TIMUR' ? 'TIMUR_GREEN' : 'UTSEL_GREEN');
+            simStateTimer = 0;
+            currentPhaseDuration = 99; // Set dummy high duration
+          } else if (simStateTimer >= currentPhaseDuration) {
+            simStateTimer = 0;
+            switch (currentSimPhase) {
+              case 'UTSEL_GREEN':
+                currentSimPhase = 'UTSEL_YELLOW';
+                currentPhaseDuration = 3; // Standard Yellow phase
+                break;
+              case 'UTSEL_YELLOW':
+                currentSimPhase = 'BARAT_GREEN';
+                currentPhaseDuration = bDuration;
+                break;
+              case 'BARAT_GREEN':
+                currentSimPhase = 'BARAT_YELLOW';
+                currentPhaseDuration = 3;
+                break;
+              case 'BARAT_YELLOW':
+                currentSimPhase = 'TIMUR_GREEN';
+                currentPhaseDuration = tDuration;
+                break;
+              case 'TIMUR_GREEN':
+                currentSimPhase = 'TIMUR_YELLOW';
+                currentPhaseDuration = 3;
+                break;
+              case 'TIMUR_YELLOW':
+                currentSimPhase = 'UTSEL_GREEN';
+                currentPhaseDuration = uDuration;
+                break;
+            }
+          }
+
+          // Compute linguistic state status (SEPI / SEDANG / PADAT)
+          const baratStatus = baratCount <= 10 ? 'SEPI' : (baratCount <= 25 ? 'SEDANG' : 'PADAT');
+          const timurStatus = timurCount <= 10 ? 'SEPI' : (timurCount <= 25 ? 'SEDANG' : 'PADAT');
+          const utselStatus = utselCount <= 10 ? 'SEPI' : (utselCount <= 25 ? 'SEDANG' : 'PADAT');
+
+          // Compute crisp singleton values closest to 10 or 30 or 50
+          const getCrispSingleton = (greenVal) => {
+            if (greenVal <= 18) return 10;
+            if (greenVal <= 27) return 30;
+            return 50;
+          };
+          const baratCrisp = getCrispSingleton(bDuration);
+          const timurCrisp = getCrispSingleton(tDuration);
+          const utselCrisp = getCrispSingleton(uDuration);
+
+          // Pre-synchronize and update countdown local tracking states so values are ready
+          countdownState.activePhase = currentSimPhase;
+          countdownState.remainingSeconds = Math.max(0, currentPhaseDuration - simStateTimer);
+          updateVisualCountdownLabels(); // This populates countdownState.barat, countdownState.timur, countdownState.utsel
+
+          // Local State Injection: Updates UI directly in real-time
+          processMqttPayload('fuzzytraffic/barat/count', b = baratCount);
+          processMqttPayload('fuzzytraffic/timur/count', t = timurCount);
+          processMqttPayload('fuzzytraffic/utsel/count', u = utselCount);
+          processMqttPayload('fuzzytraffic/barat/green', bDuration);
+          processMqttPayload('fuzzytraffic/timur/green', tDuration);
+          processMqttPayload('fuzzytraffic/utsel/green', uDuration);
+          processMqttPayload('fuzzytraffic/phase', currentSimPhase);
+
+          processMqttPayload('fuzzytraffic/barat/status', baratStatus);
+          processMqttPayload('fuzzytraffic/timur/status', timurStatus);
+          processMqttPayload('fuzzytraffic/utsel/status', utselStatus);
+
+          processMqttPayload('fuzzytraffic/barat/crisp', String(baratCrisp));
+          processMqttPayload('fuzzytraffic/timur/crisp', String(timurCrisp));
+          processMqttPayload('fuzzytraffic/utsel/crisp', String(utselCrisp));
+
+          processMqttPayload('fuzzytraffic/barat/countdown', String(countdownState.barat));
+          processMqttPayload('fuzzytraffic/timur/countdown', String(countdownState.timur));
+          processMqttPayload('fuzzytraffic/utsel/countdown', String(countdownState.utsel));
+
+          // Update active live timing progress bar and texts inside Central Processing Controller card (if element exists)
+          const percentage = Math.min(100, Math.round((simStateTimer / currentPhaseDuration) * 100));
+          const pBar = document.getElementById('phaseProgressBar');
+          if (pBar) pBar.style.width = percentage + "%";
+          const pTimerVal = document.getElementById('phaseTimerValue');
+          if (pTimerVal) pTimerVal.textContent = `${simStateTimer}s / ${currentPhaseDuration}s`;
+
+        }, 1000);
+      }
+
+      function stopSimulationLoop() {
+        if (simIntervalId) {
+          clearInterval(simIntervalId);
+          simIntervalId = null;
+        }
+        if (simMqttClient) {
+          try {
+            simMqttClient.end();
+          } catch(e){}
+          simMqttClient = null;
+        }
+      }
+
+      // Dynamic Fuzzy Logic Mamdani Green duration computation script (ESP32 Algorithm Mock)
+      // Input: Vehicle density count
+      // Rules: 
+      // - 0-10 vehicles (Low range) -> Green Alloc: 5s - 10s
+      // - 11-25 vehicles (Medium range) -> Green Alloc: 11s - 18s
+      // - 26-60 vehicles (High range) -> Green Alloc: 19s - 30s max
+      function getFuzzyGreenDuration(direction, density) {
+        if (density === undefined) {
+          if (simulationActive) {
+            if (direction === 'barat') density = simBaratQueue;
+            else if (direction === 'timur') density = simTimurQueue;
+            else if (direction === 'utsel') density = simUtselQueue;
+          } else {
+            density = parseInt(document.getElementById(`sim${direction.charAt(0).toUpperCase() + direction.slice(1)}CountSlider`).value) || 10;
+          }
+        }
+        
+        let calculatedDuration = 5; // Minimal duration fallback
+
+        if (density <= 10) {
+          // Low range interpolation: e.g. 5 seconds + density * 0.5s
+          calculatedDuration = Math.round(5 + (density * 0.5));
+        } else if (density <= 25) {
+          // Medium range interpolation: e.g. 10 seconds + (density-10) * 0.53s
+          calculatedDuration = Math.round(10 + ((density - 10) * 0.53));
+        } else {
+          // High range interpolation: e.g. 18 seconds + (density-25) * 0.34s up to maximum 30 seconds
+          calculatedDuration = Math.min(30, Math.round(18 + ((density - 25) * 0.34)));
+        }
+
+        return calculatedDuration;
+      }
+
+      // Secure Manual Telemetry Publishing with PIN validation
+      function publishCurrentTelemetryManual() {
+        const pinInput = document.getElementById('simMqttPinInput');
+        const pinErr = document.getElementById('simMqttPinError');
+        const pinSuccess = document.getElementById('simMqttPinSuccess');
+        
+        // Hide existing status feedback
+        if (pinErr) pinErr.classList.add('hidden');
+        if (pinSuccess) pinSuccess.classList.add('hidden');
+        
+        const pinVal = pinInput ? pinInput.value.trim() : '';
+        if (pinVal !== '1234') {
+          if (pinErr) {
+            pinErr.textContent = '❌ PIN Validasi Salah! Gunakan PIN default: 1234';
+            pinErr.classList.remove('hidden');
+            
+            // Trigger feedback shake on pin entry field
+            pinInput.classList.add('border-red-500', 'animate-shake');
+            setTimeout(() => {
+              pinInput.classList.remove('border-red-500', 'animate-shake');
+            }, 1000);
+          }
+          return;
+        }
+        
+        // Find an active connected MQTT client
+        let activeClient = null;
+        if (mqttClient && mqttClient.connected) {
+          activeClient = mqttClient;
+        } else if (simMqttClient && simMqttClient.connected) {
+          activeClient = simMqttClient;
+        }
+        
+        // Get snapshot of current values
+        let baratCount, timurCount, utselCount;
+        if (simulationActive) {
+          baratCount = simBaratQueue;
+          timurCount = simTimurQueue;
+          utselCount = simUtselQueue;
+        } else {
+          baratCount = parseInt(document.getElementById('simBaratCountSlider').value) || 0;
+          timurCount = parseInt(document.getElementById('simTimurCountSlider').value) || 0;
+          utselCount = parseInt(document.getElementById('simUtselCountSlider').value) || 0;
+        }
+        
+        const bDuration = getFuzzyGreenDuration('barat', baratCount);
+        const tDuration = getFuzzyGreenDuration('timur', timurCount);
+        const uDuration = getFuzzyGreenDuration('utsel', utselCount);
+        
+        const baratStatus = baratCount <= 10 ? 'SEPI' : (baratCount <= 25 ? 'SEDANG' : 'PADAT');
+        const timurStatus = timurCount <= 10 ? 'SEPI' : (timurCount <= 25 ? 'SEDANG' : 'PADAT');
+        const utselStatus = utselCount <= 10 ? 'SEPI' : (utselCount <= 25 ? 'SEDANG' : 'PADAT');
+        
+        const getCrispSingleton = (greenVal) => {
+          if (greenVal <= 18) return 10;
+          if (greenVal <= 27) return 30;
+          return 50;
+        };
+        const baratCrisp = getCrispSingleton(bDuration);
+        const timurCrisp = getCrispSingleton(tDuration);
+        const utselCrisp = getCrispSingleton(uDuration);
+        
+        const activePhase = countdownState.activePhase || 'UTSEL_GREEN';
+        const bCountdown = countdownState.barat || 0;
+        const tCountdown = countdownState.timur || 0;
+        const uCountdown = countdownState.utsel || 0;
+
+        // Ensure state is processed locally in case broker delay occurs
+        processMqttPayload('fuzzytraffic/barat/count', baratCount);
+        processMqttPayload('fuzzytraffic/timur/count', timurCount);
+        processMqttPayload('fuzzytraffic/utsel/count', utselCount);
+        processMqttPayload('fuzzytraffic/barat/green', bDuration);
+        processMqttPayload('fuzzytraffic/timur/green', tDuration);
+        processMqttPayload('fuzzytraffic/utsel/green', uDuration);
+        processMqttPayload('fuzzytraffic/phase', activePhase);
+        processMqttPayload('fuzzytraffic/barat/status', baratStatus);
+        processMqttPayload('fuzzytraffic/timur/status', timurStatus);
+        processMqttPayload('fuzzytraffic/utsel/status', utselStatus);
+        processMqttPayload('fuzzytraffic/barat/crisp', String(baratCrisp));
+        processMqttPayload('fuzzytraffic/timur/crisp', String(timurCrisp));
+        processMqttPayload('fuzzytraffic/utsel/crisp', String(utselCrisp));
+        processMqttPayload('fuzzytraffic/barat/countdown', String(bCountdown));
+        processMqttPayload('fuzzytraffic/timur/countdown', String(tCountdown));
+        processMqttPayload('fuzzytraffic/utsel/countdown', String(uCountdown));
+
+        if (!activeClient) {
+          if (pinErr) {
+            pinErr.textContent = '⚠️ Data diperbarui Lokal, tapi GGL publikasi MQTT: Klien MQTT terputus!';
+            pinErr.classList.remove('hidden');
+          }
+          return;
+        }
+
+        try {
+          activeClient.publish('fuzzytraffic/barat/count', String(baratCount));
+          activeClient.publish('fuzzytraffic/timur/count', String(timurCount));
+          activeClient.publish('fuzzytraffic/utsel/count', String(utselCount));
+          
+          activeClient.publish('fuzzytraffic/barat/green', String(bDuration));
+          activeClient.publish('fuzzytraffic/timur/green', String(tDuration));
+          activeClient.publish('fuzzytraffic/utsel/green', String(uDuration));
+          
+          activeClient.publish('fuzzytraffic/phase', activePhase);
+          
+          activeClient.publish('fuzzytraffic/barat/status', baratStatus);
+          activeClient.publish('fuzzytraffic/timur/status', timurStatus);
+          activeClient.publish('fuzzytraffic/utsel/status', utselStatus);
+          
+          activeClient.publish('fuzzytraffic/barat/crisp', String(baratCrisp));
+          activeClient.publish('fuzzytraffic/timur/crisp', String(timurCrisp));
+          activeClient.publish('fuzzytraffic/utsel/crisp', String(utselCrisp));
+          
+          activeClient.publish('fuzzytraffic/barat/countdown', String(bCountdown));
+          activeClient.publish('fuzzytraffic/timur/countdown', String(tCountdown));
+          activeClient.publish('fuzzytraffic/utsel/countdown', String(uCountdown));
+          
+          if (pinSuccess) {
+            pinSuccess.textContent = '✅ Sukses! Seluruh data telemetri berhasil terkirim ke MQTT Broker.';
+            pinSuccess.classList.remove('hidden');
+            setTimeout(() => {
+              pinSuccess.classList.add('hidden');
+            }, 5050);
+          }
+          
+          // Clear PIN input for security
+          if (pinInput) pinInput.value = '';
+          
+        } catch (e) {
+          if (pinErr) {
+            pinErr.textContent = '❌ Terjadi kegagalan MQTT: ' + e.message;
+            pinErr.classList.remove('hidden');
+          }
+        }
+      }
+
+      // -------------------------------------------------------------
+      // 5.5 Emergency Overrides Controls and Handlers
+      // -------------------------------------------------------------
+      function triggerMqttEmergency(direction) {
+        // Validate PIN first
+        const pinInput = document.getElementById('simMqttPinInput');
+        const pinErr = document.getElementById('simMqttPinError');
+        const pinSuccess = document.getElementById('simMqttPinSuccess');
+        
+        if (pinErr) pinErr.classList.add('hidden');
+        if (pinSuccess) pinSuccess.classList.add('hidden');
+        
+        const pinVal = pinInput ? pinInput.value.trim() : '';
+        if (pinVal !== '1234') {
+          if (pinErr) {
+            pinErr.textContent = '❌ Validasi PIN Gagal! Mode darurat membutuhkan PIN valid (1234).';
+            pinErr.classList.remove('hidden');
+            
+            // Shake pin
+            pinInput.classList.add('border-red-500', 'animate-shake');
+            setTimeout(() => {
+              pinInput.classList.remove('border-red-500', 'animate-shake');
+            }, 1000);
+          }
+          return;
+        }
+
+        // Get connected client to publish value
+        let activeClient = null;
+        if (mqttClient && mqttClient.connected) {
+          activeClient = mqttClient;
+        } else if (simMqttClient && simMqttClient.connected) {
+          activeClient = simMqttClient;
+        }
+
+        if (activeClient) {
+          try {
+            activeClient.publish('fuzzytraffic/emergency', direction);
+            showToast("🚨 Darurat " + (direction === 'NONE' ? 'NORMAL' : direction) + " terkirim via MQTT!", "success");
+          } catch (e) {
+            console.error('MQTT Emergency publish failed:', e);
+            showToast("❌ Gagal kirim MQTT: " + e.message, "danger");
+          }
+        } else {
+          // Toast warning if no MQTT connection is established
+          showToast("⚠️ MQTT Offline: Diproses secara lokal", "warning");
+        }
+        
+        // Always inject locally for immediate responsive action
+        processMqttPayload('fuzzytraffic/emergency', direction);
+
+        if (pinSuccess) {
+          pinSuccess.textContent = '🚨 Sinyal darurat (' + (direction === 'NONE' ? 'NORMAL' : direction) + ') telah berhasil divalidasi lokal ' + (activeClient ? '& terkirim via MQTT.' : '(MQTT TIDAK AKTIF).');
+          pinSuccess.classList.remove('hidden');
+          setTimeout(() => {
+            pinSuccess.classList.add('hidden');
+          }, 3500);
+        }
+        
+        if (pinInput) pinInput.value = ''; // Clean PIN input
+      }
+
+      function triggerEmergencyResetHandler() {
+        const pinInput = document.getElementById('simMqttPinInput');
+        const pinVal = pinInput ? pinInput.value.trim() : '';
+        if (pinVal !== '1234') {
+          // Highlight pin field with an elegant visual Toast notifying the issue
+          showToast("⚠️ Masukkan PIN (1234) pada simulator untuk reset darurat", "warning");
+          
+          // Focus the field so they can type, and show feedback shake
+          if (pinInput) {
+            pinInput.classList.add('border-red-500', 'animate-shake');
+            setTimeout(() => {
+              pinInput.classList.remove('border-red-500', 'animate-shake');
+            }, 1000);
+            pinInput.scrollIntoView({ behavior: 'smooth' });
+            pinInput.focus();
+          }
+          return;
+        }
+        
+        // If correct, trigger reset
+        triggerMqttEmergency('NONE');
+      }
+
+      function updateEmergencyUIBehavior() {
+        const modal = document.getElementById('emergencyWarningModal');
+        const laneNameSpan = document.getElementById('emergencyLaneName');
+        const appContainer = document.body;
+        
+        // Custom Indicators
+        const indBarat = document.getElementById('indicatorBarat');
+        const dotBarat = document.getElementById('dotBarat');
+        const txtBarat = document.getElementById('textBarat');
+        
+        const indTimur = document.getElementById('indicatorTimur');
+        const dotTimur = document.getElementById('dotTimur');
+        const txtTimur = document.getElementById('textTimur');
+        
+        const indUtsel = document.getElementById('indicatorUtsel');
+        const dotUtsel = document.getElementById('dotUtsel');
+        const txtUtsel = document.getElementById('textUtsel');
+        
+        const summaryText = document.getElementById('emergencyActiveText');
+        
+        if (!modal) return;
+        
+        // Reset Indicators to normal state
+        if (indBarat) {
+          indBarat.className = "bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300";
+          if (dotBarat) dotBarat.className = "w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300";
+          if (txtBarat) {
+            txtBarat.className = "font-mono text-[9px] font-bold text-slate-500";
+            txtBarat.textContent = "NORMAL";
+          }
+        }
+        if (indTimur) {
+          indTimur.className = "bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300";
+          if (dotTimur) dotTimur.className = "w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300";
+          if (txtTimur) {
+            txtTimur.className = "font-mono text-[9px] font-bold text-slate-500";
+            txtTimur.textContent = "NORMAL";
+          }
+        }
+        if (indUtsel) {
+          indUtsel.className = "bg-slate-950/60 border border-gray-800/80 p-3 rounded-lg flex flex-col items-center justify-center gap-2 transition-all duration-300";
+          if (dotUtsel) dotUtsel.className = "w-1.5 h-1.5 rounded-full bg-slate-600 transition-all duration-300";
+          if (txtUtsel) {
+            txtUtsel.className = "font-mono text-[9px] font-bold text-slate-500";
+            txtUtsel.textContent = "NORMAL";
+          }
+        }
+        
+        if (activeEmergency !== 'NONE') {
+          // Play a siren animation/style on container
+          appContainer.classList.add('border-red-500/30');
+          
+          if (summaryText) {
+            summaryText.className = "text-red-500 font-bold tracking-widest uppercase animate-pulse";
+            summaryText.textContent = "DARURAT AKTIF";
+          }
+          
+          if (laneNameSpan) {
+            if (activeEmergency === 'BARAT') {
+              laneNameSpan.textContent = 'JALUR BARAT (HIJAU)';
+              laneNameSpan.className = 'text-xs font-extrabold font-mono text-cyan-400 tracking-wider';
+              
+              if (indBarat) {
+                indBarat.className = "bg-cyan-950/20 border border-cyan-500/40 p-3 rounded-lg flex flex-col items-center justify-center gap-2 shadow-[0_0_10px_rgba(6,182,212,0.15)] transition-all duration-300";
+                if (dotBarat) dotBarat.className = "w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping";
+                if (txtBarat) {
+                  txtBarat.className = "font-mono text-[9px] font-bold text-cyan-400";
+                  txtBarat.textContent = "DARURAT";
+                }
+              }
+            } else if (activeEmergency === 'TIMUR') {
+              laneNameSpan.textContent = 'JALUR TIMUR (HIJAU)';
+              laneNameSpan.className = 'text-xs font-extrabold font-mono text-amber-400 tracking-wider';
+              
+              if (indTimur) {
+                indTimur.className = "bg-amber-950/20 border border-amber-500/40 p-3 rounded-lg flex flex-col items-center justify-center gap-2 shadow-[0_0_10px_rgba(245,158,11,0.15)] transition-all duration-300";
+                if (dotTimur) dotTimur.className = "w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping";
+                if (txtTimur) {
+                  txtTimur.className = "font-mono text-[9px] font-bold text-amber-400";
+                  txtTimur.textContent = "DARURAT";
+                }
+              }
+            } else if (activeEmergency === 'UTSEL') {
+              laneNameSpan.textContent = 'JALUR UTARA-SELATAN (HIJAU)';
+              laneNameSpan.className = 'text-xs font-extrabold font-mono text-violet-400 tracking-wider';
+              
+              if (indUtsel) {
+                indUtsel.className = "bg-violet-950/20 border border-violet-500/30 p-3 rounded-lg flex flex-col items-center justify-center gap-2 shadow-[0_0_10px_rgba(139,92,246,0.15)] transition-all duration-300";
+                if (dotUtsel) dotUtsel.className = "w-1.5 h-1.5 rounded-full bg-violet-400 animate-ping";
+                if (txtUtsel) {
+                  txtUtsel.className = "font-mono text-[9px] font-bold text-violet-400";
+                  txtUtsel.textContent = "DARURAT";
+                }
+              }
+            }
+          }
+          
+          // Show the Warning Modal
+          modal.classList.remove('opacity-0', 'pointer-events-none');
+          modal.classList.add('opacity-100');
+          
+          // Instantly set lights and arrow displays
+          let forcedPhase = activeEmergency === 'BARAT' ? 'BARAT_GREEN' : (activeEmergency === 'TIMUR' ? 'TIMUR_GREEN' : 'UTSEL_GREEN');
+          applyIntersectionState(forcedPhase);
+          updateVisualCountdownLabels();
+        } else {
+          // Normal State
+          appContainer.classList.remove('border-red-500/30');
+          
+          if (summaryText) {
+            summaryText.className = "text-emerald-400 font-bold tracking-widest uppercase";
+            summaryText.textContent = "NORMAL";
+          }
+          
+          // Hide the Warning Modal
+          modal.classList.add('opacity-0', 'pointer-events-none');
+          modal.classList.remove('opacity-100');
+          
+          // Restore standard green/yellow light system
+          applyIntersectionState(telemetry.phase || 'UTSEL_GREEN');
+          updateVisualCountdownLabels();
+        }
+      }
+
+      // -------------------------------------------------------------
+      // 6. UI Helpers & Modals Manager
+      // -------------------------------------------------------------
+      function safeCreateIcons() {
+        if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+          try {
+            lucide.createIcons();
+          } catch (e) {
+            console.warn("Lucide render failed", e);
+          }
+        }
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+
+        const toast = document.createElement('div');
+        toast.className = `transform translate-x-12 opacity-0 transition-all duration-300 ease-out flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-md pointer-events-auto bg-slate-950/95 backdrop-blur-md text-slate-200 w-fit ml-auto`;
+        
+        let iconHtml = '';
+        let borderClass = 'border-slate-800';
+
+        if (type === 'success') {
+          borderClass = 'border-emerald-500/40 shadow-[0_0_8px_rgba(16,185,129,0.15)]';
+          iconHtml = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>`;
+        } else if (type === 'error' || type === 'danger') {
+          borderClass = 'border-rose-500/40 shadow-[0_0_8px_rgba(244,63,94,0.15)]';
+          iconHtml = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 animate-pulse"></span>`;
+        } else if (type === 'warning') {
+          borderClass = 'border-amber-500/40 shadow-[0_0_8px_rgba(245,158,11,0.15)]';
+          iconHtml = `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>`;
+        } else {
+          borderClass = 'border-cyan-500/40 shadow-[0_0_8px_rgba(6,182,212,0.15)]';
+          iconHtml = `<span class="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0"></span>`;
+        }
+
+        toast.className += ` ${borderClass}`;
+        
+        toast.innerHTML = `
+          ${iconHtml}
+          <span class="font-mono text-[9px] tracking-wide font-medium text-slate-300 mr-1">${message}</span>
+          <button class="text-slate-500 hover:text-slate-300 cursor-pointer flex items-center justify-center p-0.5" onclick="this.parentElement.remove()">
+            <i data-lucide="x" class="w-2.5 h-2.5"></i>
+          </button>
+        `;
+
+        container.appendChild(toast);
+        safeCreateIcons();
+
+        // Animate in
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-x-12', 'opacity-0');
+        });
+
+        // Auto remove
+        setTimeout(() => {
+          if (toast && toast.parentElement) {
+            toast.classList.add('translate-x-12', 'opacity-0');
+            setTimeout(() => {
+              if (toast && toast.parentElement) toast.remove();
+            }, 300);
+          }
+        }, 3500);
+      }
+
+      function toggleMqttConfigModal() {
+        const modal = document.getElementById('mqttSettingModal');
+        if (modal.classList.contains('opacity-0')) {
+          modal.classList.remove('opacity-0', 'pointer-events-none');
+          modal.classList.add('opacity-100');
+        } else {
+          modal.classList.add('opacity-0', 'pointer-events-none');
+          modal.classList.remove('opacity-100');
+        }
+      }
+
+      function applyMqttConfigChange() {
+        toggleMqttConfigModal();
+        initializeMqtt();
+      }
+
+      let showingFuzzyPage = false;
+      function toggleFuzzyPage() {
+        const mainDashboard = document.getElementById('mainDashboardView');
+        const fuzzyExplanation = document.getElementById('fuzzyExplanationPage');
+        const toggleBtnText = document.getElementById('toggleFuzzyPageBtnText');
+        const toggleIcon = document.getElementById('toggleFuzzyPageIcon');
+
+        showingFuzzyPage = !showingFuzzyPage;
+        if (showingFuzzyPage) {
+          mainDashboard.classList.add('hidden');
+          fuzzyExplanation.classList.remove('hidden');
+          toggleBtnText.textContent = 'Kembali ke Dasbor';
+          if (toggleIcon) {
+            toggleIcon.setAttribute('data-lucide', 'arrow-left');
+          }
+        } else {
+          mainDashboard.classList.remove('hidden');
+          fuzzyExplanation.classList.add('hidden');
+          toggleBtnText.textContent = 'Aturan Fuzzy Logic';
+          if (toggleIcon) {
+            toggleIcon.setAttribute('data-lucide', 'book-open');
+          }
+        }
+        safeCreateIcons();
+      }
+
+      function changeFuzzyRuleTab(tabName) {
+        // Hide all tab panels
+        document.querySelectorAll('.fuzzy-rule-panel').forEach(p => p.classList.add('hidden'));
+        // Show selected tab panel
+        document.getElementById('rulePanel_' + tabName).classList.remove('hidden');
+        // Reset tab button states
+        document.querySelectorAll('.fuzzy-rule-tab-btn').forEach(b => {
+          b.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-500/50');
+          b.classList.add('bg-slate-900', 'text-slate-400', 'border-slate-800');
+        });
+        // Set active tab button state
+        const activeBtn = document.getElementById('ruleTabBtn_' + tabName);
+        if (activeBtn) {
+          activeBtn.classList.remove('bg-slate-900', 'text-slate-400', 'border-slate-800');
+          activeBtn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-500/50');
+        }
+      }
+
+      function updateFuzzySandbox() {
+        const slider = document.getElementById('sandboxSlider');
+        if (!slider) return;
+        
+        const inputVal = parseInt(slider.value);
+        document.getElementById('sandboxValueDisplay').textContent = `${inputVal} Kendaraan`;
+
+        // Calculate membership degrees
+        let uSepi = 0;
+        let uSedang = 0;
+        let uPadat = 0;
+
+        // SEPI
+        if (inputVal <= 10) {
+          uSepi = 1.0;
+        } else if (inputVal > 10 && inputVal <= 15) {
+          uSepi = (15 - inputVal) / 5;
+        } else {
+          uSepi = 0.0;
+        }
+
+        // SEDANG
+        if (inputVal < 10 || inputVal > 30) {
+          uSedang = 0.0;
+        } else if (inputVal >= 10 && inputVal < 18) {
+          uSedang = (inputVal - 10) / 8;
+        } else if (inputVal >= 18 && inputVal <= 25) {
+          uSedang = 1.0;
+        } else if (inputVal > 25 && inputVal <= 30) {
+          uSedang = (30 - inputVal) / 5;
+        }
+
+        // PADAT
+        if (inputVal < 25) {
+          uPadat = 0.0;
+        } else if (inputVal >= 25 && inputVal < 35) {
+          uPadat = (inputVal - 25) / 10;
+        } else {
+          uPadat = 1.0;
+        }
+
+        // Update progress bars & text
+        document.getElementById('sandboxSepiVal').textContent = (uSepi * 100).toFixed(0) + '%';
+        document.getElementById('sandboxSepiBar').style.width = (uSepi * 100) + '%';
+        
+        document.getElementById('sandboxSedangVal').textContent = (uSedang * 100).toFixed(0) + '%';
+        document.getElementById('sandboxSedangBar').style.width = (uSedang * 100) + '%';
+
+        document.getElementById('sandboxPadatVal').textContent = (uPadat * 100).toFixed(0) + '%';
+        document.getElementById('sandboxPadatBar').style.width = (uPadat * 100) + '%';
+
+        // Calculate output duration
+        const duration = getFuzzyGreenDuration('barat', inputVal);
+        document.getElementById('sandboxDurationDisplay').textContent = `${duration} Detik`;
+
+        // Interactive Explanation
+        let text = '';
+        if (uSepi > 0 && uSedang > 0) {
+          text = `Input <strong>${inputVal}</strong> berada di area transisi. Derajat keanggotaan mengaktifkan aturan <strong>SEPI</strong> sebesar ${(uSepi * 100).toFixed(0)}% dan aturan <strong>SEDANG</strong> sebesar ${(uSedang * 100).toFixed(0)}%.`;
+        } else if (uSedang > 0 && uPadat > 0) {
+          text = `Input <strong>${inputVal}</strong> berada di area transisi. Derajat keanggotaan mengaktifkan aturan <strong>SEDANG</strong> sebesar ${(uSedang * 100).toFixed(0)}% dan aturan <strong>PADAT</strong> sebesar ${(uPadat * 100).toFixed(0)}%.`;
+        } else if (uSepi > 0) {
+          text = `Aturan <strong>SEPI</strong> teraktivasi penuh sebesar 100%. Durasi hijau optimal diinterpolasikan mendekati rentang minimum (5-10 detik).`;
+        } else if (uSedang > 0) {
+          text = `Aturan <strong>SEDANG</strong> teraktivasi penuh sebesar 100%. Durasi hijau optimal diinterpolasikan mendekati rentang sedang (11-18 detik).`;
+        } else if (uPadat > 0) {
+          text = `Aturan <strong>PADAT</strong> teraktivasi penuh sebesar 100%. Durasi hijau optimal berada pada rentang maksimum (19-30 detik).`;
+        }
+        document.getElementById('sandboxRuleInferenceText').innerHTML = text;
+      }
+
+      // -------------------------------------------------------------
+      // 7. System Entrypoint Auto Execution
+      // -------------------------------------------------------------
+      window.addEventListener('DOMContentLoaded', () => {
+        // Initialize structural systems
+        initializeCharts();
+        initializeMqtt();
+        updateFuzzySandbox();
+        
+        // Ground countdown ticker (runs when simulator is inactive to smoothly tick down MQTT phases)
+        setInterval(() => {
+          const simToggle = document.getElementById('simToggleCheckbox');
+          const simulatorIsActive = simToggle && simToggle.checked;
+          
+          if (!simulatorIsActive) {
+            if (countdownState.remainingSeconds > 0) {
+              countdownState.remainingSeconds--;
+              updateVisualCountdownLabels();
+            }
+          }
+        }, 1000);
+        
+        // Default the simulator to OFF on startup so that the twin waits for the physical prototype.
+        // Users can toggle this switch manually in the UI to run virtual test traffic loops.
+        const simToggle = document.getElementById('simToggleCheckbox');
+        simToggle.checked = false;
+        toggleSimulatorState(false);
+
+        safeCreateIcons();
+      });
+    </script>
+  </body>
+</html>

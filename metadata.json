@@ -1,0 +1,6 @@
+{
+  "name": "Smart Traffic Light Digital Twin - Fuzzy Mamdani MQTT",
+  "description": "Industrial grade Digital Twin dashboard for an ESP32 fuzzy Mamdani-based smart traffic light intersection. Features live MQTT tracking, Chart.js telemetry visualization, and an interactive built-in controller simulator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
